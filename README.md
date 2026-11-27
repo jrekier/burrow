@@ -1,0 +1,120 @@
+# Burrow
+
+The engine behind <https://jrekier.github.io/burrow/>: it reads the Obsidian vault
+and builds a network of notes, dug in public. Plain Node, no framework, same
+style as the blog (`bit-blog`) and the personal site.
+
+The notes themselves live in the vault (iCloud), not here. This repository only
+holds the engine, and its `gh-pages` branch holds the built site.
+
+## Commands
+
+```sh
+npm ci              # once, after cloning
+npm run dev         # preview at http://localhost:4323/burrow/, rebuilds as you write;
+                    # every page has an “Open in Obsidian” button here
+npm run build       # build into _site/
+npm run publish     # preview what changed, then (if you agree) publish to GitHub Pages
+```
+
+The vault is read from `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Burrow`.
+`BURROW_VAULT=/another/vault npm run dev` uses another one (handy for tests).
+
+## What the vault gives the site
+
+| In the vault | On the site |
+|---|---|
+| every note, in `notes/` or anywhere | a page at `/burrow/<title>/` |
+| `[[a link]]` to a note that doesn't exist | an *undug* page listing what points there |
+| `kind:: [[link]]`, `~ [[link]]` | connections grouped by kind |
+| `#open` at the end of a line | the line on *Open questions* |
+| an orange canvas card | the card on *Open questions* |
+| `stage: tree` (or `seed`, `sprout`) | that stage; otherwise seed under 40 words, sprout above |
+| `date: 2026-11-24` | the planting date; otherwise when the file was created |
+| `aliases: [old title]` | the old address redirects to the note (use it when renaming) |
+| `tunnel: true` + a list of links | a tunnel: the steps in order, with ← → on every step |
+| `Burrow.md` at the top of the vault | its first paragraph under the name on the entrance; all of it on *What is this?* |
+
+## Privacy
+
+- `%% … %%` passages are removed before anything is rendered, links inside them included.
+- `private: true` seals a note: no page, no title, no text. Where public notes touch it,
+  it shows as *a sealed chamber* (or its `door:` line), so paths through it don't break.
+  Links inside a sealed note never create pages.
+- A canvas card with exactly `#private` seals the whole canvas.
+- After rendering, the build checks every page for private text (passages, sealed titles
+  and lines) and **stops without writing anything** if it finds some.
+- The vault is never pushed here; only `_site/` is published.
+
+## The entrance
+
+After wikipedia.org's front door: the burrow's mark and name, the first paragraph of
+`Burrow.md`, one search box (*Dig for…*, through titles and text of public notes,
+results only while you type), and a row of doors: *Somewhere random*, *Recently planted*,
+*Tunnels*, *Open questions*, *Graph*. Everything else is one step in.
+
+## Graphs
+
+The layout is computed once, at build time (`engine/graph.mjs`, with d3-force run to the end
+in Node), so the graphs never drift or rearrange themselves: the same burrow gives the same picture.
+
+- **Beside every note:** the note and everything two steps out. Its nearest neighbours are named,
+  the rest are small dots (the lists above the graph name them all).
+- **`/burrow/graph/`:** the whole burrow. Drag to move it; pinch, ⌘/ctrl + scroll or the
+  buttons to zoom. Plain scrolling scrolls the page.
+
+Sealed chambers appear as small grey squares where they touch public notes, never with each
+other, and sealed notes that touch nothing public don't appear at all.
+
+## Open in Obsidian, from the published site
+
+Visit any burrow page once with `?obsidian=on` at the end of the address, e.g.
+<https://jrekier.github.io/burrow/?obsidian=on>. From then on, that browser shows an
+*Open in Obsidian* button on every note (*Dig it in Obsidian* on undug ones, which creates
+the note). It works on the phone too. `?obsidian=off` hides it again. Readers never see it;
+in the local preview it's always there.
+
+## The reader's trail
+
+`engine/assets/trail.js` remembers the notes visited in this browser tab
+(sessionStorage, nothing sent anywhere) and shows them as *Your trail* at the top,
+and as shaded nodes on the local map. Going back a step removes it from the trail.
+
+## Files
+
+```
+engine/
+  config.mjs     addresses, vault path, thresholds
+  vault.mjs      reads the vault: privacy, links, stages, tunnels, questions
+  markdown.mjs   Markdown + Obsidian syntax -> HTML (math, citations)
+  canvas.mjs     .canvas files -> SVG
+  graph.mjs      the still graphs: beside each note, and the whole burrow
+  templates.mjs  the pages
+  build.mjs      puts it together, checks privacy, writes _site/
+  dev.mjs        local preview with live reload
+  assets/        style (the blog's + burrow.css), trail.js, graph.js, logo
+scripts/publish.mjs   preview, confirm, publish
+```
+
+## Publishing
+
+Write in Obsidian on any device; iCloud keeps the vault in sync. When you want the changes
+online, at the Mac:
+
+```sh
+cd ~/web/burrow
+npm run publish
+```
+
+It lists what changed since the last publish, opens the note *Publish* in Obsidian (the same
+list with a diff of what readers will see change; private passages never show), and asks
+*Publish? [y/N]*. Nothing is published if you say no, if you edit notes while reading, if an
+iCloud conflict is waiting (`Note 2.md` next to `Note.md`: keep one, delete the other), or if
+the privacy check fails. Each case says why.
+
+## First publish
+
+1. Create an empty public repository `jrekier/burrow` on GitHub, then
+   `git remote add origin git@github.com:jrekier/burrow.git && git push -u origin main`.
+2. `npm run publish`.
+3. On GitHub: *Settings → Pages → Build and deployment → Deploy from a branch*, branch `gh-pages`, folder `/ (root)`.

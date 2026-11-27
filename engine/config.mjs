@@ -1,0 +1,52 @@
+// Everything about the burrow that isn't a note lives here.
+
+import { homedir } from "node:os";
+
+export default {
+  // Public address: https://jrekier.github.io + /burrow + /<note>/
+  origin: "https://jrekier.github.io",
+  base: "/burrow",
+
+  title: "Burrow",
+  mark: "🐰", // the entrance's logo
+  description: "A network of notes, dug in public. Most tunnels are half-dug.",
+  author: "Jérémy Rekier",
+  lang: "en",
+
+  // the same header as the personal site and the blog
+  home: { label: "Jérémy Rekier", href: "https://jrekier.github.io/" },
+  nav: [
+    { label: "Blog", href: "https://jrekier.github.io/bit-blog/" },
+    { label: "Burrow", href: "/burrow/", key: "burrow" },
+    { label: "About", href: "https://jrekier.github.io/about/" },
+  ],
+  icons: "https://jrekier.github.io", // favicons are the personal site's
+
+  // The Obsidian vault. BURROW_VAULT=/some/path overrides it (handy for testing).
+  vault:
+    process.env.BURROW_VAULT ??
+    `${homedir()}/Library/Mobile Documents/iCloud~md~obsidian/Documents/Burrow`,
+
+  // the vault's name in Obsidian: the local preview links each page to its note there
+  obsidianVault: "Burrow",
+
+  // inside the vault
+  index: "Burrow.md", // becomes the front page
+  attachments: "attachments",
+  ignore: [".obsidian", ".trash", ".git", "Publish.md"], // Publish.md: the preview written by npm run publish
+
+  // a note with fewer words than this (after private passages are removed) is a seed,
+  // unless it says `stage:` itself
+  sproutWords: 40,
+
+  // [@key] citations, from the personal site's Zotero export (paths relative to this repo)
+  citations: {
+    files: ["../jrekier.github.io/src/bibliography.json"],
+    style: "../jrekier.github.io/geophysics.csl",
+    heading: "References",
+  },
+
+  mathjax: { tex: { tags: "ams", packages: { "[+]": ["ams"] } } },
+
+  out: "_site",
+};
