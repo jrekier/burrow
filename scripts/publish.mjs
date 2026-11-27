@@ -9,12 +9,14 @@
 // build the site (the privacy check refuses to finish if private text would leak), and push
 // the built site to the gh-pages branch, which GitHub Pages serves at /burrow/.
 //
+// Changes to the engine (the site's look, layout, features) count too, even with no note changed.
+//
 // Nothing is published if: you answer no, you edit notes while reading (look again), an
 // iCloud conflict is waiting ("Note 2.md" next to "Note.md"), or the privacy check fails.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, statSync, readdirSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { join, dirname, resolve, basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,6 +83,24 @@ function scan() {
 // a fingerprint of exactly what would be published: if it changes, the preview is stale
 const fingerprintOf = (notes) =>
   createHash("sha1").update(last + "\n" + notes.map((c) => `${c.how} ${c.path} ${c.from ?? ""}\n${read(c.path)}`).join("\n\0")).digest("hex");
+// the engine too: a new look or feature has to be published even when no note changed
+function engineHash() {
+  const h = createHash("sha1");
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else h.update(e.name + "\0").update(readFileSync(full));
+    }
+  };
+  walk(join(root, "engine"));
+  if (existsSync(join(root, "package-lock.json"))) h.update(readFileSync(join(root, "package-lock.json")));
+  return h.digest("hex");
+}
+const engineFile = join(state, "engine-published");
+const engineNow = engineHash();
+const engineChanged = !existsSync(engineFile) || readFileSync(engineFile, "utf8").trim() !== engineNow;
+
 const notes = scan();
 const fingerprint = fingerprintOf(notes);
 
@@ -204,8 +224,9 @@ function writePreview(headline) {
     settle.length
       ? `**Conflicts · settle these before publishing**\nThe same note was edited on two devices before they synced, so iCloud kept both. For each pair: open both, keep what you want in the first one, delete the second. (\`-\` is only in the first, \`+\` only in the second, private passages included: this note never leaves your devices.)\n\n${settle.join("\n")}`
       : "",
+    engineChanged ? "**Site design** · the look, layout or features changed since the last publish.\n" : "",
     !publicChanges.length && !groups.sealed.length
-      ? `Nothing new since ${since}.`
+      ? `No notes changed since ${since}.`
       : [`Since ${since}:\n`, section("New", groups.new), section("Changed", groups.changed), section("Renamed", groups.renamed), section("Removed", groups.removed, " · their pages go offline"), section("Private", groups.sealed, " · not published")].filter(Boolean).join("\n"),
     "",
     passes
@@ -221,7 +242,7 @@ if (conflicts.length) {
   if (!TERMINAL) openInObsidian(NOTE);
   stop(`Not published: ${conflicts.length} iCloud conflict${conflicts.length === 1 ? "" : "s"} to settle first (see the note “Publish”):\n${conflicts.map((c) => `  ${title(c.original)}  /  ${title(c.copy)}`).join("\n")}`);
 }
-if (!publicChanges.length) {
+if (!publicChanges.length && !engineChanged) {
   writePreview(`*Checked ${when(new Date())}.*`);
   stop("Nothing new to publish.", 0);
 }
@@ -236,10 +257,11 @@ try { remoteUrl(); } catch {
   stop("Not published: this repository has no GitHub remote yet (README, “First publish”).");
 }
 
-const count = `${publicChanges.length} change${publicChanges.length === 1 ? "" : "s"}`;
+const count = [publicChanges.length ? `${publicChanges.length} note change${publicChanges.length === 1 ? "" : "s"}` : "", engineChanged ? "the site's design" : ""].filter(Boolean).join(" and ");
 writePreview(`*Preview written ${when(new Date())}. Nothing has been published yet.*`);
 say(`Since ${since}:`);
 for (const k of ["new", "changed", "renamed", "removed"]) for (const x of groups[k]) say(`  ${k.padEnd(8)} ${title(x.path)}`);
+if (engineChanged) say(`  design   the site's look, layout or features`);
 if (groups.sealed.length) say(`  (${groups.sealed.length} private note${groups.sealed.length === 1 ? "" : "s"} changed; not published)`);
 say(`Privacy check: passes. The diffs are in the note “Publish” in Obsidian.`);
 if (!TERMINAL) stop("Run `npm run publish` in Terminal to publish.", 0);
@@ -273,5 +295,6 @@ try {
 }
 
 writeFileSync(lastFile, head);
+writeFileSync(engineFile, engineNow);
 writeFileSync(join(vault, NOTE), `---\nprivate: true\n---\n*Published ${when(new Date())}: ${count}. GitHub Pages shows it within a minute or so.*\n\nNothing new since then.\n`);
 say(`Published: ${count}.`);
