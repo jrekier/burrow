@@ -61,7 +61,7 @@
     here.classList.add("has-tabs");
     tabs.querySelector("button").addEventListener("click", () => {
       forget();
-      tabs.remove();
+      stack.replaceWith(here); // the card goes back exactly as it was, drawer edges behind it
       here.classList.remove("has-tabs");
     });
   } else if (nav && base && row.length > 1) {
