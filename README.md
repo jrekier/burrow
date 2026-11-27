@@ -82,9 +82,13 @@ in the local preview it's always there.
 
 ## The reader's trail
 
-`engine/assets/trail.js` remembers the notes visited in this browser tab
-(sessionStorage, nothing sent anywhere) and shows them as *Your trail* at the top,
-and as shaded nodes on the local map. Going back a step removes it from the trail.
+`engine/assets/trail.js` remembers the notes opened in this browser tab (sessionStorage,
+nothing sent anywhere) as a row, in the order they were first opened, each note once (no
+duplicates, so no loops). Going back to one, by its tab, a link or the Back button, only moves
+along the row: the notes after it stay. A new note joins at the right end. On a note the row is
+drawn as tabs standing up behind the card, the card's own tab among them (four at a time, three
+on a phone; ‹ and › reach the rest); elsewhere, a line of names. Visited notes are shaded on the
+local map.
 
 ## Files
 

@@ -32,32 +32,30 @@
 
   // --- the network, read from the drawing -------------------------------------
   const nodes = [...svg.querySelectorAll("[data-n]")].map((g) => {
-    const c = g.querySelector("circle"), r = g.querySelector("rect"), t = g.querySelector("text");
-    const x = c ? +c.getAttribute("cx") : +r.getAttribute("x") + +r.getAttribute("width") / 2;
-    const y = c ? +c.getAttribute("cy") : +r.getAttribute("y") + +r.getAttribute("height") / 2;
-    return { g, c, r, t, x, y, x0: x, y0: y, vx: 0, vy: 0, edges: [],
-      tdx: t ? +t.getAttribute("x") - x : 0, tdy: t ? +t.getAttribute("y") - y : 0,
-      rh: r ? +r.getAttribute("width") / 2 : 0 };
+    const x = +g.dataset.x, y = +g.dataset.y;
+    // every part of a card (paper, tab, title, pin) keeps its offset from the pin
+    const parts = [...g.querySelectorAll("rect, text, circle")].map((el) => {
+      const [kx, ky] = el.tagName === "circle" ? ["cx", "cy"] : ["x", "y"];
+      return { el, kx, ky, dx: +el.getAttribute(kx) - x, dy: +el.getAttribute(ky) - y };
+    });
+    return { g, parts, x, y, x0: x, y0: y, vx: 0, vy: 0, edges: [] };
   });
   const byIndex = new Map(nodes.map((n, i) => [String(i), n]));
-  nodes.forEach((n) => (n.g.dataset.n = String(nodes.indexOf(n))));
-  const edges = [...svg.querySelectorAll("line[data-a]")].map((el) => {
+  const edges = [...svg.querySelectorAll("[data-a]")].map((el) => {
     const a = byIndex.get(el.dataset.a), b = byIndex.get(el.dataset.b);
     const e = { el, a, b, rest: Math.hypot(a.x - b.x, a.y - b.y) };
     a.edges.push(e); b.edges.push(e);
     return e;
   });
 
+  // the same sagging thread as the build draws
+  const thread = (a, b) => {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, sag = Math.min(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.12);
+    return `M${a.x} ${a.y} Q${mx} ${my + sag} ${b.x} ${b.y}`;
+  };
   function paint(list) {
-    for (const n of list) {
-      if (n.c) { n.c.setAttribute("cx", n.x); n.c.setAttribute("cy", n.y); }
-      if (n.r) { n.r.setAttribute("x", n.x - n.rh); n.r.setAttribute("y", n.y - n.rh); }
-      if (n.t) { n.t.setAttribute("x", n.x + n.tdx); n.t.setAttribute("y", n.y + n.tdy); }
-    }
-    for (const e of edges) {
-      e.el.setAttribute("x1", e.a.x); e.el.setAttribute("y1", e.a.y);
-      e.el.setAttribute("x2", e.b.x); e.el.setAttribute("y2", e.b.y);
-    }
+    for (const n of list) for (const p of n.parts) { p.el.setAttribute(p.kx, n.x + p.dx); p.el.setAttribute(p.ky, n.y + p.dy); }
+    for (const e of edges) e.el.setAttribute("d", thread(e.a, e.b));
   }
 
   // --- soft springs, only while you're holding a note (and a moment after) -----

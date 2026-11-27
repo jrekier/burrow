@@ -115,6 +115,54 @@ function draw(site, nodes, edges, { here = null, labelMax = 22, font = 12, label
   return `<svg class="graph ${cls}" viewBox="${vb.join(" ")}"${size} style="--font:${font}px" role="img">${lines}${dots}</svg>`;
 }
 
+/** A red thread between two pins, sagging a little, like real string. */
+export const thread = (a, b) => {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, sag = Math.min(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.12);
+  return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${mx.toFixed(1)} ${(my + sag).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+};
+
+const CARD_FONT = 11, CARD_H = 27, CARD_MAX = 24;
+const cardW = (e) => (e.sealed ? 30 : Math.min(CARD_MAX, e.title.length) * CARD_FONT * 0.58 + 18);
+
+/**
+ * The whole burrow as a corkboard: every note an index card pinned where the layout put it
+ * (the pin is the note's position, the card hangs from it), links as red thread between pins.
+ * The coloured strip at the top of a card is its stage; undug notes are blank, dashed cards;
+ * sealed chambers are cards turned face down.
+ */
+function corkboard(site, nodes, edges) {
+  const pos = new Map(nodes.map((n) => [n.e, n]));
+  const idx = new Map(nodes.map((n, i) => [n.e, i]));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of nodes) {
+    const w = cardW(n.e);
+    x0 = Math.min(x0, n.x - w / 2); x1 = Math.max(x1, n.x + w / 2);
+    y0 = Math.min(y0, n.y - 10); y1 = Math.max(y1, n.y + CARD_H);
+  }
+  const pad = 30;
+  const vb = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map((v) => v.toFixed(1));
+
+  const threads = edges
+    .filter((l) => pos.has(l.a) && pos.has(l.b))
+    .map((l) => `<path class="thread thread-${l.kind}" data-a="${idx.get(l.a)}" data-b="${idx.get(l.b)}" d="${thread(pos.get(l.a), pos.get(l.b))}"/>`)
+    .join("");
+
+  const cards = nodes
+    .map(({ e, x, y }, i) => {
+      const w = cardW(e), cx = (x - w / 2).toFixed(1), top = (y - 7).toFixed(1); // the pin sits in the card's top margin
+      const at = `data-n="${i}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"`;
+      const pin = `<circle class="pin" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`;
+      if (e.sealed) return `<g class="card card-sealed" ${at}><rect class="paper" x="${cx}" y="${top}" width="${w}" height="${CARD_H}" rx="1.5"/>${pin}</g>`;
+      const label = short(e.title, CARD_MAX);
+      const g = `<g class="card card-${e.stage}" ${at}><rect class="paper" x="${cx}" y="${top}" width="${w.toFixed(1)}" height="${CARD_H}" rx="1.5"/><rect class="tab" x="${cx}" y="${top}" width="${w.toFixed(1)}" height="2.5"/><text x="${x.toFixed(1)}" y="${(y + 14.5).toFixed(1)}">${esc(label)}</text>${pin}</g>`;
+      return `<a href="${site.url(e.slug + "/")}" data-map-slug="${e.slug}" aria-label="${esc(e.title)}">${g}</a>`;
+    })
+    .join("");
+
+  // threads first: they run behind the paper (so they never cross a title) and end at the pins on top
+  return `<svg class="graph graph-all cork" viewBox="${vb.join(" ")}" role="img" aria-label="The whole burrow, as a corkboard">${threads}${cards}</svg>`;
+}
+
 /** The whole burrow. Sealed chambers that touch nothing public are left out entirely. */
 export function globalGraph(site, vault, net) {
   const entities = vault.all
@@ -122,8 +170,8 @@ export function globalGraph(site, vault, net) {
     .filter((e) => !e.sealed || net.adj.has(e))
     .sort((a, b) => (a.slug ?? "~").localeCompare(b.slug ?? "~") || a.title.localeCompare(b.title));
   if (!entities.length) return "";
-  const nodes = layout(entities, net.edges, { distance: 70, charge: -240 });
-  return draw(site, nodes, net.edges, { labelMax: 24, font: 11, cls: "graph-all" });
+  const nodes = layout(entities, net.edges, { distance: 95, charge: -320, collide: (n) => cardW(n.e) / 2 + 8 });
+  return corkboard(site, nodes, net.edges);
 }
 
 /** A note and everything up to two steps away (at most ~24 things, nearest first). */

@@ -134,7 +134,7 @@ export function notePage(site, e, { body, linkTo, localMap }) {
     body: html`${tunnelBars(site, e, linkTo)}
 <div class="note-layout">
 <article class="note" data-slug="${e.slug}" data-title="${esc(e.title)}"${vaultAttrs(e)}>
-  <header><h1>${esc(e.title)}</h1>${meta(e, site)}</header>
+  <header>${e.planted && e.stage !== "undug" ? html`<span class="card-id" aria-hidden="true">${e.planted.toISOString().slice(0, 10).replace(/-/g, "·")}</span>` : ""}<h1>${esc(e.title)}</h1>${meta(e, site)}</header>
   <div class="prose">${body}${tunnel}</div>
 </article>
 ${around(site, e, linkTo, localMap)}
@@ -191,7 +191,7 @@ export function plantedPage(site, notes, linkTo) {
     title: "Recently planted",
     path: "planted/",
     body: html`<h1 class="list-heading">Recently planted</h1>
-${[...months].map(([m, list]) => html`<h2 class="month">${m}</h2><ul class="note-list">${list.map((e) => html`<li>${linkTo(site, e)} ${stageBadge(e.stage)}</li>`)}</ul>`)}`,
+${[...months].map(([m, list]) => html`<h2 class="month">${m}</h2><ul class="drawer">${list.map((e) => html`<li>${linkTo(site, e)} ${stageBadge(e.stage)}</li>`)}</ul>`)}`,
   });
 }
 
@@ -233,11 +233,11 @@ export function graphPage(site, svg) {
     path: "graph/",
     wide: true,
     body: html`<h1 class="list-heading">The whole burrow</h1>
-<div class="graph-frame">
+<div class="graph-frame board">
   <div class="graph-controls"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="fit">Fit</button><button type="button" data-graph="reset">Reset</button></div>
   ${svg || "<p>Nothing dug yet.</p>"}
 </div>
-<p class="legend"><i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree <i class="l-undug"></i>undug <i class="l-sealed"></i>sealed · drag the background to move around, drag a note to pull it and its neighbours, pinch or + − to zoom, Reset to put everything back</p>
+<p class="legend">Each card is a note, pinned to the board; red thread is a link. The strip on top of a card is its stage: <i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree. Blank, dashed cards are undug; cards face down are sealed. Drag the board to look around, drag a card to pull on its threads, pinch or + − to zoom.</p>
 <script src="${site.url(`graph.js?v=${site.version}`)}" defer></script>`,
   });
 }

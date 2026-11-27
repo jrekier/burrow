@@ -1,46 +1,76 @@
-// Your trail through the burrow: the notes you've visited, in order, for this
-// visit only. Kept in this browser tab (sessionStorage) and nowhere else.
+// Your trail through the burrow, for this visit only: kept in this browser tab
+// (sessionStorage) and nowhere else.
+//
+// The trail is a row of the notes you've opened, in the order you first opened them,
+// each one once (no duplicates, so no loops). Going back to one of them, by its tab, a
+// link or the Back button, only moves you along the row: the notes after it stay. A note
+// opened for the first time joins the row at the right end.
+//
+// On a note, the row is drawn as tabs standing up behind the card, the card's own tab
+// among them; elsewhere, as a line of names.
 (() => {
-  const KEY = "burrow-trail", SHOW = 6, KEEP = 30;
-  let trail = [];
-  try { trail = JSON.parse(sessionStorage.getItem(KEY)) || []; } catch {}
-
-  // Clicking a note in the trail itself means going back to it, not a new step:
-  // the trail is cut back to that point. (Reaching it again by another route is a
-  // real loop, and stays in the trail.)
-  let cut = null;
-  try { cut = sessionStorage.getItem(KEY + "-cut"); sessionStorage.removeItem(KEY + "-cut"); } catch {}
+  const KEY = "burrow-trail-row", KEEP = 40;
+  let row = [], at = -1;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY));
+    if (saved && Array.isArray(saved.row)) (row = saved.row), (at = saved.at ?? row.length - 1);
+  } catch {}
 
   const here = document.querySelector("article[data-slug]");
   if (here) {
     const s = here.dataset.slug, t = here.dataset.title;
-    const last = trail[trail.length - 1], before = trail[trail.length - 2];
-    if (cut !== null && trail[+cut]?.s === s) trail = trail.slice(0, +cut + 1);
-    else if (before && before.s === s) trail.pop(); // stepping back the way you came
-    else if (!last || last.s !== s) trail.push({ s, t });
-    trail = trail.slice(-KEEP);
-    try { sessionStorage.setItem(KEY, JSON.stringify(trail)); } catch {}
+    const i = row.findIndex((x) => x.s === s);
+    if (i >= 0) at = i; // already in the row: just move there
+    else {
+      row.push({ s, t });
+      if (row.length > KEEP) row = row.slice(-KEEP);
+      at = row.length - 1;
+    }
+    try { sessionStorage.setItem(KEY, JSON.stringify({ row, at })); } catch {}
   }
 
   const base = document.querySelector("main")?.dataset.base;
   const nav = document.querySelector("nav.trail");
-  if (nav && base && trail.length > 1) {
-    const shown = trail.slice(-SHOW), offset = trail.length - shown.length;
-    const item = (x, i) =>
-      i === shown.length - 1 && here ? `<li>${esc(x.t)}</li>` : `<li><a href="${base}${x.s}/" data-i="${offset + i}">${esc(x.t)}</a></li>`;
-    nav.innerHTML = `Your trail: ${trail.length > SHOW ? "… › " : ""}<ol>${shown.map(item).join("")}</ol><button type="button">clear</button>`;
-    nav.hidden = false;
-    nav.querySelectorAll("a[data-i]").forEach((a) =>
-      a.addEventListener("click", () => { try { sessionStorage.setItem(KEY + "-cut", a.dataset.i); } catch {} }),
-    );
-    nav.querySelector("button").addEventListener("click", () => {
-      try { sessionStorage.removeItem(KEY); } catch {}
-      nav.hidden = true;
-      document.querySelectorAll(".map a.visited").forEach((a) => a.classList.remove("visited"));
+  const forget = () => {
+    row = here ? [{ s: here.dataset.slug, t: here.dataset.title }] : [];
+    at = row.length - 1;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ row, at })); } catch {}
+    document.querySelectorAll(".map a.visited, .graph a.visited").forEach((a) => a.classList.remove("visited"));
+  };
+
+  if (here && base && row.length > 1) {
+    // a window of tabs around the card you're reading (all of them if they fit)
+    const room = matchMedia("(max-width: 40rem)").matches ? 3 : 4;
+    let from = Math.max(0, Math.min(at - Math.floor((room - 1) / 2), row.length - room));
+    const shown = row.slice(from, from + room);
+    const left = from, right = row.length - from - shown.length;
+    const stack = document.createElement("div");
+    stack.className = "card-stack";
+    here.before(stack);
+    const tabs = document.createElement("nav");
+    tabs.className = "trail-tabs";
+    tabs.setAttribute("aria-label", "Your trail");
+    tabs.innerHTML =
+      (left ? `<a class="trail-more" href="${base}${row[from - 1].s}/" title="${left} more: ${esc(row[from - 1].t)}…">‹ ${left}</a>` : "") +
+      shown.map((x, j) => (from + j === at
+        ? `<span class="trail-tab current" aria-current="page"><span class="name">${esc(x.t)}</span></span>`
+        : `<a class="trail-tab" href="${base}${x.s}/" title="${esc(x.t)}"><span class="name">${esc(x.t)}</span></a>`)).join("") +
+      (right ? `<a class="trail-more" href="${base}${row[from + shown.length].s}/" title="${right} more: ${esc(row[from + shown.length].t)}…">${right} ›</a>` : "") +
+      `<button type="button" class="trail-clear" aria-label="Forget the trail" title="Forget the trail">×</button>`;
+    stack.append(tabs, here);
+    here.classList.add("has-tabs");
+    tabs.querySelector("button").addEventListener("click", () => {
+      forget();
+      tabs.remove();
+      here.classList.remove("has-tabs");
     });
+  } else if (nav && base && row.length > 1) {
+    nav.innerHTML = `Your trail: <ol>${row.slice(-6).map((x) => `<li><a href="${base}${x.s}/">${esc(x.t)}</a></li>`).join("")}</ol><button type="button">clear</button>`;
+    nav.hidden = false;
+    nav.querySelector("button").addEventListener("click", () => { forget(); nav.hidden = true; });
   }
 
-  const visited = new Set(trail.map((x) => x.s));
+  const visited = new Set(row.map((x) => x.s));
   document.querySelectorAll(".map a[data-map-slug]").forEach((a) => {
     if (visited.has(a.dataset.mapSlug)) a.classList.add("visited");
   });
