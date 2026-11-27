@@ -26,6 +26,7 @@ export function layout(site, { title, description, path, body, wide = false, slu
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(full)}</title>
 <meta name="description" content="${esc(description ?? c.description)}">
+${c.indexable ? "" : '<meta name="robots" content="noindex, nofollow">'}
 <link rel="canonical" href="${site.abs(path)}">
 <link rel="icon" type="image/png" sizes="32x32" href="${c.icons}/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="${c.icons}/apple-touch-icon.png">
@@ -215,7 +216,7 @@ ${tunnels.length ? html`<ul class="note-list">${tunnels.map((t) => html`<li>${li
 }
 
 export function redirectPage(site, to) {
-  return html`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><title>Moved</title><a href="${to}">This note moved.</a>`;
+  return html`<!doctype html><meta charset="utf-8">${site.config.indexable ? "" : '<meta name="robots" content="noindex, nofollow">'}<meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><title>Moved</title><a href="${to}">This note moved.</a>`;
 }
 
 export function notFoundPage(site) {

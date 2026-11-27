@@ -10,6 +10,10 @@ export default {
   title: "Burrow",
   mark: "🐰", // the entrance's logo
   description: "A network of notes, dug in public. Most tunnels are half-dug.",
+
+  // false: every page asks search engines not to list it (a quiet launch, reachable only
+  // by its address). Set to true when you want the burrow to be found.
+  indexable: false,
   author: "Jérémy Rekier",
   lang: "en",
 

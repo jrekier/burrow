@@ -35,6 +35,12 @@ The vault is read from `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/
 | `tunnel: true` + a list of links | a tunnel: the steps in order, with ← → on every step |
 | `Burrow.md` at the top of the vault | its first paragraph under the name on the entrance; all of it on *What is this?* |
 
+## Quiet launch
+
+`indexable: false` in `engine/config.mjs` puts a *noindex* tag on every page: search engines
+don't list the burrow, so only people with the address find it. Set it to `true` (and publish)
+when you want it to be found.
+
 ## Privacy
 
 - `%% … %%` passages are removed before anything is rendered, links inside them included.
