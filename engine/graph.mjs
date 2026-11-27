@@ -34,12 +34,16 @@ export function network(vault) {
     for (const l of e.links) {
       const a = l.from, b = l.to;
       if (a.kind === "index" || b.kind === "index") continue;
+      // sources are the ground the web stands on, not part of it (Luhmann's second box):
+      // a citing card shows a tucked slip instead, and the source lists its ideas itself
+      if (a.source || b.source) continue;
       if (a.sealed && b.sealed) continue; // never show how private notes connect to each other
       const [x, y] = [key(a), key(b)].sort();
       const k = x + "|" + y;
-      const kind = a.sealed || b.sealed ? "sealed" : l.kind === "mentions" || l.kind === "tagged" ? "plain" : "typed";
+      const kind = a.sealed || b.sealed ? "sealed" : l.room ? "room" : l.kind === "mentions" || l.kind === "tagged" ? "plain" : "typed";
+      const rank = { plain: 0, typed: 1, room: 2, sealed: 3 };
       const prev = edges.get(k);
-      if (!prev || (prev.kind === "plain" && kind === "typed")) edges.set(k, { a, b, kind });
+      if (!prev || rank[kind] > rank[prev.kind]) edges.set(k, { a, b, kind, room: !!l.room });
     }
   }
   const adj = new Map();
@@ -52,15 +56,16 @@ export function network(vault) {
   return { edges: [...edges.values()], adj, key };
 }
 
-function layout(entities, edges, { pin = null, distance = 55, charge = -140, collide = null, pull = 0.05 } = {}) {
+function layout(entities, edges, { pin = null, distance = 55, charge = -140, collide = null, pull = 0.05, rooms = false } = {}) {
   const nodes = entities.map((e, i) => ({ e, index: i }));
   const byE = new Map(nodes.map((n) => [n.e, n]));
   if (pin && byE.has(pin)) Object.assign(byE.get(pin), { fx: 0, fy: 0 });
-  const links = edges.filter((l) => byE.has(l.a) && byE.has(l.b)).map((l) => ({ source: byE.get(l.a), target: byE.get(l.b) }));
+  const links = edges.filter((l) => byE.has(l.a) && byE.has(l.b)).map((l) => ({ source: byE.get(l.a), target: byE.get(l.b), room: l.room }));
   const sim = forceSimulation(nodes)
     .randomSource(lcg(nodes.length * 7919 + links.length))
-    .force("link", forceLink(links).distance(distance).strength(0.7))
-    .force("charge", forceManyBody().strength(charge).distanceMax(400))
+    // a note hangs close to its rooms; other links pull more gently, so rooms become clusters
+    .force("link", forceLink(links).distance((l) => (l.room ? distance * 0.75 : distance)).strength((l) => (l.room ? 0.9 : rooms ? 0.25 : 0.7)))
+    .force("charge", forceManyBody().strength((n) => (rooms && n.e.room ? charge * 4 : charge)).distanceMax(rooms ? 700 : 400))
     .force("collide", forceCollide(collide ?? ((n) => 10 + Math.min(n.e.title?.length ?? 6, 18) * 2.2)).iterations(3))
     .force("x", forceX(0).strength(pull * 0.8))
     .force("y", forceY(0).strength(pull * 1.2))
@@ -121,26 +126,64 @@ export const thread = (a, b) => {
   return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${mx.toFixed(1)} ${(my + sag).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
 };
 
-const CARD_FONT = 11, CARD_H = 27, CARD_MAX = 24;
-const cardW = (e) => (e.sealed ? 30 : Math.min(CARD_MAX, e.title.length) * CARD_FONT * 0.58 + 18);
+// Cards are card-shaped (about 5:3), all the same width; the title wraps onto up to three lines.
+const CARD = { w: 116, line: 15, pad: 13, font: 12, chars: 15 };
+const UNDUG = { w: 98, line: 14, pad: 10, font: 11, chars: 14 };
+const SEALED = { w: 58, h: 40 };
+const SOURCE = { w: 104, line: 14, pad: 14, font: 11, chars: 15 };
+const ROOM = { w: 150, line: 18, pad: 18, font: 15, chars: 15 };
+
+/** Break a title into at most three lines of roughly `chars` characters (the last one shortened). */
+function wrap(title, chars, max = 3) {
+  const lines = [];
+  let cur = "";
+  for (const word of title.split(/\s+/)) {
+    if (!cur) cur = word;
+    else if ((cur + " " + word).length <= chars) cur += " " + word;
+    else (lines.push(cur), (cur = word));
+  }
+  if (cur) lines.push(cur);
+  const out = lines.slice(0, max).map((l) => (l.length > chars + 3 ? l.slice(0, chars + 1) + "…" : l));
+  if (lines.length > max) out[max - 1] = out[max - 1].replace(/…?$/, "…");
+  return out;
+}
+const kind = (e) => (e.room ? ROOM : e.source ? SOURCE : e.stage === "undug" ? UNDUG : CARD);
+const cardSize = (e) => {
+  if (e.sealed) return [SEALED.w, SEALED.h];
+  const k = kind(e), n = wrap(e.title, k.chars).length;
+  return [k.w, Math.max(k.w * 0.6, n * k.line + 2 * k.pad)];
+};
+const cardW = (e) => cardSize(e)[0];
+
+/** A small tilt for each card, from its name: pinned by hand, but the same on every visit. */
+const tilt = (e) => {
+  let h = 0;
+  for (const c of e.sealed ? "sealed" + (e.title?.length ?? 0) : e.title) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return ((h % 1000) / 1000 - 0.5) * 5; // between -2.5° and 2.5°
+};
 
 /**
  * The whole burrow as a corkboard: every note an index card pinned where the layout put it
- * (the pin is the note's position, the card hangs from it), links as red thread between pins.
- * The coloured strip at the top of a card is its stage; undug notes are blank, dashed cards;
- * sealed chambers are cards turned face down.
+ * (the pin is the note's position, the card hangs from it at a slight angle), links as red
+ * thread between pins. The coloured strip at the top of a card is its stage; undug notes are
+ * pale, dashed cards; sealed chambers are cards turned face down.
+ * Each card is drawn around (0, 0) and placed with transform="translate(x y)", so graph.js
+ * can move it by changing that one attribute.
  */
 function corkboard(site, nodes, edges) {
   const pos = new Map(nodes.map((n) => [n.e, n]));
   const idx = new Map(nodes.map((n, i) => [n.e, i]));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of nodes) {
-    const w = cardW(n.e);
+    const [w, h] = cardSize(n.e);
     x0 = Math.min(x0, n.x - w / 2); x1 = Math.max(x1, n.x + w / 2);
-    y0 = Math.min(y0, n.y - 10); y1 = Math.max(y1, n.y + CARD_H);
+    y0 = Math.min(y0, n.y - 12); y1 = Math.max(y1, n.y + h);
   }
-  const pad = 30;
-  const vb = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map((v) => v.toFixed(1));
+  // a small burrow is drawn at its natural size, centred on the board, never blown up to fill it
+  const pad = 36, MIN_W = 960, MIN_H = 600;
+  const w = Math.max(MIN_W, x1 - x0 + 2 * pad), h = Math.max(MIN_H, y1 - y0 + 2 * pad);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const vb = [cx - w / 2, cy - h / 2, w, h].map((v) => v.toFixed(1));
 
   const threads = edges
     .filter((l) => pos.has(l.a) && pos.has(l.b))
@@ -149,12 +192,26 @@ function corkboard(site, nodes, edges) {
 
   const cards = nodes
     .map(({ e, x, y }, i) => {
-      const w = cardW(e), cx = (x - w / 2).toFixed(1), top = (y - 7).toFixed(1); // the pin sits in the card's top margin
-      const at = `data-n="${i}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"`;
-      const pin = `<circle class="pin" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`;
-      if (e.sealed) return `<g class="card card-sealed" ${at}><rect class="paper" x="${cx}" y="${top}" width="${w}" height="${CARD_H}" rx="1.5"/>${pin}</g>`;
-      const label = short(e.title, CARD_MAX);
-      const g = `<g class="card card-${e.stage}" ${at}><rect class="paper" x="${cx}" y="${top}" width="${w.toFixed(1)}" height="${CARD_H}" rx="1.5"/><rect class="tab" x="${cx}" y="${top}" width="${w.toFixed(1)}" height="2.5"/><text x="${x.toFixed(1)}" y="${(y + 14.5).toFixed(1)}">${esc(label)}</text>${pin}</g>`;
+      const [cw, ch] = cardSize(e), left = (-cw / 2).toFixed(1), top = -9;
+      const place = `data-n="${i}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"`;
+      const pin = `<circle class="pin" cx="0" cy="0" r="3.6"/><circle class="pin-shine" cx="-1.1" cy="-1.2" r="1.1"/>`;
+      const paper = `<rect class="paper" x="${left}" y="${top}" width="${cw}" height="${ch.toFixed(1)}" rx="2"/>`;
+      if (e.sealed) return `<g class="card card-sealed" ${place}><g transform="rotate(${tilt(e).toFixed(2)})">${paper}</g>${pin}</g>`;
+      const k = kind(e), lines = wrap(e.title, k.chars);
+      const first = top + ch / 2 - ((lines.length - 1) * k.line) / 2 + k.font * 0.36 + 3; // centred, a little below the pin
+      const text = `<text y="${first.toFixed(1)}">${lines.map((l, j) => `<tspan x="0"${j ? ` dy="${k.line}"` : ""}>${esc(l)}</tspan>`).join("")}</text>`;
+      // a source is a catalogue slip: plain buff card, a hole punched near the bottom for the rod
+      const hole = e.source ? `<circle class="hole" cx="0" cy="${(top + ch - 6).toFixed(1)}" r="2.6"/>` : "";
+      const tab = e.stage === "undug" || e.source ? hole : `<rect class="tab" x="${left}" y="${top}" width="${cw}" height="${e.room ? 5 : 3}"/>`;
+      // a room is a small stack of cards: two more peek out from underneath
+      // a card resting on a source has its reference slip tucked behind it, peeking out
+      const tucked = e.cites?.length
+        ? `<rect class="tucked" x="${(cw / 2 - 38).toFixed(1)}" y="${(top + ch - 12).toFixed(1)}" width="44" height="24" rx="1.5" transform="rotate(12 ${(cw / 2 - 14).toFixed(1)} ${(top + ch).toFixed(1)})"/>`
+        : "";
+      const under = e.room
+        ? [6, 3].map((d) => `<rect class="paper under" x="${(-cw / 2 + d).toFixed(1)}" y="${top + d}" width="${cw}" height="${ch.toFixed(1)}" rx="2"/>`).join("")
+        : "";
+      const g = `<g class="card card-${e.stage}" ${place}><g transform="rotate(${tilt(e).toFixed(2)})">${tucked}${under}${paper}${tab}${text}</g>${pin}</g>`;
       return `<a href="${site.url(e.slug + "/")}" data-map-slug="${e.slug}" aria-label="${esc(e.title)}">${g}</a>`;
     })
     .join("");
@@ -166,11 +223,12 @@ function corkboard(site, nodes, edges) {
 /** The whole burrow. Sealed chambers that touch nothing public are left out entirely. */
 export function globalGraph(site, vault, net) {
   const entities = vault.all
-    .filter((e) => e.kind !== "index")
-    .filter((e) => !e.sealed || net.adj.has(e))
+    .filter((e) => e.kind !== "index" && !e.source)
+    // a name joins the board once a note of the main box mentions it, not before
+    .filter((e) => (!e.sealed && e.stage !== "undug") || net.adj.has(e))
     .sort((a, b) => (a.slug ?? "~").localeCompare(b.slug ?? "~") || a.title.localeCompare(b.title));
   if (!entities.length) return "";
-  const nodes = layout(entities, net.edges, { distance: 95, charge: -320, collide: (n) => cardW(n.e) / 2 + 8 });
+  const nodes = layout(entities, net.edges, { distance: 115, charge: -380, rooms: entities.some((e) => e.room), collide: (n) => Math.hypot(...cardSize(n.e)) / 2 + 8 });
   return corkboard(site, nodes, net.edges);
 }
 

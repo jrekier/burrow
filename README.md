@@ -32,8 +32,40 @@ The vault is read from `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/
 | `stage: tree` (or `seed`, `sprout`) | that stage; otherwise seed under 40 words, sprout above |
 | `date: 2026-11-24` | the planting date; otherwise when the file was created |
 | `aliases: [old title]` | the old address redirects to the note (use it when renaming) |
+| `room: true` | a room: a door on the entrance, a card stack on the graph, a page listing its notes |
+| `↑ [[Room]]` (or any link to a room) | the note is in that room; its rooms show above its title |
+| `==text==` | highlighted text |
 | `tunnel: true` + a list of links | a tunnel: the steps in order, with ← → on every step |
 | `Burrow.md` at the top of the vault | its first paragraph under the name on the entrance; all of it on *What is this?* |
+
+## Rooms
+
+The only hierarchy. A room is a note with `room: true`; a note is in every room it links to,
+usually through a last line `↑ [[History]] · [[The campaign]]` (`^ [[History]]` works too;
+the line itself isn't shown, the rooms appear above the title instead). A room linking to a
+room is inside it. Rooms in no other room are the entrance's doors. The publish preview lists
+the notes in no room yet, so sorting happens at review time, never while writing.
+
+## The Library
+
+The second box, after Luhmann's bibliography. Notes in the vault's `sources/` folder (books,
+videos, podcasts, articles) are source cards: no seed/sprout stage, no room needed, ↑ Library
+above their title, buff slips with a punched hole on the site and on the corkboard. `/library/`
+shows them as a card-catalogue drawer, alphabetical behind letter dividers. Ideas link to them.
+
+As in Luhmann's boxes, sources are the ground the web stands on, not part of it: they're left
+off the corkboard and the small graphs (so are names only sources mention). A card that cites
+a source has a buff slip tucked behind it; a note lists its *Sources* (with the page, if its
+sentence gives one); a source lists the *Ideas from this source* with the sentence citing it.
+
+**Zotero.** A source card with `citekey: Key2020` is tied to that item in the Better BibTeX
+export the site already reads (`config.citations.files`). Its card shows the reference,
+formatted (APA, `engine/zotero.mjs`), and a link to the material (DOI, else URL); the Library
+slip shows the reference too. With `?obsidian=on`, an *Open in Zotero* button selects the item
+(`zotero://select/items/@key`). In ordinary notes, `[@Key2020, p. 17]` counts as citing that
+card, exactly like a link to it. A citekey missing from the export is reported by the build.
+
+**Kinds.** Each source shows one emoji for what it is (📄 paper, 📕 book, 📖 chapter, 🎓 thesis, 🎬 video, 🎧 podcast, 🌐 web, 📰 press, 🎤 talk, 💾 software): from its `type:` (a Zotero item type or a plain word), else the emoji opening its `[!cite]` line, else the Zotero item's type, else a guess from the card (`engine/kinds.mjs`). On the Library slips, the source's page, the Sources lists and the trail tabs.
 
 ## Quiet launch
 
@@ -56,7 +88,7 @@ when you want it to be found.
 
 After wikipedia.org's front door: the burrow's mark and name, the first paragraph of
 `Burrow.md`, one search box (*Dig for…*, through titles and text of public notes,
-results only while you type), and a row of doors: *Somewhere random*, *Recently planted*,
+results only while you type), the rooms at the top as cards, and a quieter row of doors: *Somewhere random*, *Recently planted*,
 *Tunnels*, *Open questions*, *Graph*. Everything else is one step in.
 
 ## Graphs

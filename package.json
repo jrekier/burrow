@@ -12,6 +12,8 @@
     "publish": "node --no-deprecation scripts/publish.mjs"
   },
   "dependencies": {
+    "@citation-js/core": "0.7.21",
+    "@citation-js/plugin-csl": "0.7.22",
     "d3-force": "3.0.0",
     "github-slugger": "2.0.0",
     "hast-util-to-string": "3.0.1",

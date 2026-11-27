@@ -17,6 +17,7 @@ import { visit } from "unist-util-visit";
 import { toString } from "hast-util-to-string";
 import { rehypeCitations } from "./citations.mjs";
 import { esc } from "./templates.mjs";
+import { UP_LINE } from "./vault.mjs";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;
 
@@ -33,6 +34,35 @@ function rehypeHeadingIds() {
     const slugger = new GithubSlugger();
     visit(tree, "element", (node) => {
       if (/^h[1-6]$/.test(node.tagName) && !node.properties.id) node.properties.id = slugger.slug(toString(node));
+    });
+  };
+}
+
+/**
+ * A pasted address shows as where it goes, not as a wall of characters:
+ * https://www.youtube.com/watch?v=4yvhDLt-qfk -> youtube.com/watch…
+ */
+function rehypeShortUrls() {
+  return (tree) => {
+    // zotero:// links (a highlight's page, from the Zotero template) only work on your Mac:
+    // for readers they're plain text; trail.js turns them back into links for you
+    visit(tree, "element", (node) => {
+      if (node.tagName !== "a" || !/^zotero:/.test(node.properties.href ?? "")) return;
+      node.tagName = "span";
+      node.properties = { className: ["zotero-link"], dataHref: node.properties.href };
+    });
+    visit(tree, "element", (node) => {
+      if (node.tagName !== "a" || !/^https?:/.test(node.properties.href ?? "")) return;
+      const text = toString(node);
+      if (text !== node.properties.href && text !== String(node.properties.href).replace(/^https?:\/\//, "")) return;
+      try {
+        const u = new URL(node.properties.href);
+        const first = u.pathname.split("/").filter(Boolean)[0];
+        const label = u.hostname.replace(/^www\.|^m\./, "") + (first ? `/${first.length > 18 ? first.slice(0, 17) : first}…` : "");
+        node.children = [{ type: "text", value: label }];
+        node.properties.className = ["source"];
+        node.properties.title = node.properties.href;
+      } catch {}
     });
   };
 }
@@ -55,13 +85,15 @@ export function createRenderer(site) {
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeHeadingIds)
-    .use(rehypeCitations, { root, ...config.citations })
+    .use(rehypeShortUrls)
+    .use(rehypeCitations, { root, ...config.citations, cardFor: (k) => site.sourceCards?.get(k.toLowerCase()) })
     .use(rehypeMathjax, config.mathjax)
     .use(rehypeStringify);
 
   function obsidian(text, from) {
     return outsideCode(text, (part) =>
       part
+        .replace(UP_LINE, "")
         .replace(WIKILINK, (_, bang, name, heading, alias) => {
           if (bang && /\.(png|jpe?g|gif|webp|svg)$/i.test(name.trim())) {
             const url = site.attachment(name.trim());
@@ -78,6 +110,7 @@ export function createRenderer(site) {
         })
         .replace(/^(\s*(?:[-*+]\s+)?)([A-Za-z][\w-]*)::\s*/gm, (_, pre, kind) => `${pre}<span class="kind">${esc(kind.replace(/-/g, " "))}</span> `)
         .replace(/^(\s*)~(\s)/gm, '$1<span class="kind">&#126;</span>$2')
+        .replace(/==([^=\n]+)==/g, "<mark>$1</mark>")
         .replace(/(^|\s)#open\b/g, '$1<span class="open">open</span>')
         .replace(/(^|\s)#([\p{L}][\p{L}\w/-]*)/gu, (_, pre, tag) => `${pre}<span class="tag">#${esc(tag)}</span>`),
     );

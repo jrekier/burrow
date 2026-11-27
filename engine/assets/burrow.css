@@ -19,6 +19,7 @@ main.wide, body:has(main.wide) .site-footer { max-width: 64rem; }
 .stage-sprout { color: var(--sprout); }
 .stage-tree { color: var(--tree); }
 .stage-undug { color: var(--muted); border-style: dashed; }
+.stage-room { color: var(--card-red); }
 
 /* links inside notes */
 a.wl.undug { color: var(--muted); border-bottom: 1px dashed var(--line); }
@@ -58,12 +59,6 @@ a.wl.undug:hover { color: var(--accent); text-decoration: none; }
 .map-more { color: var(--muted); font-size: 0.8rem; margin: 0.25rem 0 0; }
 
 /* your trail (filled in by trail.js, only once you've walked somewhere) */
-.trail { font-size: 0.85rem; color: var(--muted); margin: -1.25rem 0 1.5rem; }
-.trail ol { display: inline; list-style: none; padding: 0; margin: 0; }
-.trail li { display: inline; }
-.trail li + li::before { content: " › "; color: var(--line); }
-.trail button { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 0 0 0 0.5rem; cursor: pointer; }
-.trail button:hover { color: var(--accent); }
 
 /* tunnels */
 nav.tunnel { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; font-size: 0.88rem; color: var(--muted); border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.55rem 0.9rem; margin: 0 0 1.75rem; }
@@ -218,43 +213,222 @@ article.note .prose li { margin: 0; }
   border-color: color-mix(in srgb, var(--cork) 70%, #000);
   box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--cork) 80%, #6b4a2b), inset 0 2px 12px rgba(0, 0, 0, 0.25);
 }
-.cork .card .paper { fill: var(--paper); stroke: rgba(0, 0, 0, 0.12); stroke-width: 0.6; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.28)); }
-.cork .card text { font: 11px var(--sans); fill: #2a2724; text-anchor: middle; paint-order: normal; stroke: none; }
+.cork .card .paper { fill: var(--paper); stroke: rgba(0, 0, 0, 0.1); stroke-width: 0.6; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25)); }
+.cork .card text { font: 12px/1 var(--sans); fill: #2a2724; text-anchor: middle; paint-order: normal; stroke: none; }
 @media (prefers-color-scheme: dark) { .cork .card text { fill: #ddd8cf; } }
 .cork .card .tab { fill: var(--seed); opacity: 0.55; }
 .cork .card-sprout .tab { fill: var(--sprout); opacity: 1; }
 .cork .card-tree .tab { fill: var(--tree); opacity: 1; }
-.cork .card-undug .paper { fill: color-mix(in srgb, var(--paper) 55%, transparent); stroke: var(--cork-ink); stroke-dasharray: 3 2; filter: none; }
+.cork .card-undug .paper { fill: color-mix(in srgb, var(--paper) 35%, transparent); stroke: var(--cork-ink); stroke-dasharray: 3 2; filter: none; }
 .cork .card-undug .tab { display: none; }
-.cork .card-undug text { fill: color-mix(in srgb, #2a2724 70%, transparent); font-style: italic; }
+.cork .card-undug text { font-size: 11px; fill: color-mix(in srgb, #2a2724 62%, transparent); font-style: italic; }
 .cork .card-sealed .paper { fill: #8d7a62; stroke: rgba(0, 0, 0, 0.2); }
 .cork .pin { fill: var(--pin); stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.8; }
-.cork .thread { fill: none; stroke: var(--thread); stroke-width: 1.1; stroke-linecap: round; opacity: 0.85; }
+.cork .pin-shine { fill: rgba(255, 255, 255, 0.55); }
+.cork .card-undug .pin { opacity: 0.6; } .cork .card-undug .pin-shine { opacity: 0.4; }
+.cork .thread { fill: none; stroke: var(--thread); stroke-width: 1.2; stroke-linecap: round; opacity: 0.8; }
 .cork .thread-typed { stroke-width: 1.7; }
 .cork .thread-sealed { stroke-dasharray: 4 3; opacity: 0.6; }
 .cork a:hover .paper { stroke: var(--thread); stroke-width: 1.2; }
 .cork a.visited .paper { fill: var(--paper-2); }
 .cork a.visited text { text-decoration: underline; text-decoration-color: var(--card-red); }
 .cork { cursor: grab; }
+/* dragging the board or a card must never select the titles it passes over */
+.graph-frame, .graph-frame * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
-/* The trail, on a note: a row of tabs standing up behind the card, in the order the notes were
-   opened. The card's own tab is joined to it; the others are a shade darker, behind. */
+/* The trail, on a note: a row of divider tabs standing up behind the card, in the order the
+   notes were opened, each in its note's paper with its stage along the top edge and its place
+   in the row in small figures. The card's own tab is joined to it; the others stand behind. */
 .card-stack { position: relative; align-self: start; }
-.trail-tabs { display: flex; align-items: flex-end; gap: 0.25rem; padding: 0 2rem 0 0.6rem; margin-top: 0.4rem; position: relative; z-index: 0; }
-.trail-tab {
-  flex: 0 1 auto; min-width: 0; max-width: 11rem;
-  padding: 0.38rem 0.8rem 0.5rem; margin-bottom: -1px; font-size: 0.85rem; line-height: 1.2; color: var(--muted);
-  background: var(--paper-2); border: 1px solid var(--edge); border-bottom: 0; border-radius: 0.55rem 0.55rem 0 0;
+.trail-tabs {
+  display: flex; align-items: flex-end; padding: 0 2.2rem 0 0.7rem; margin-top: 0.4rem; position: relative; z-index: 0;
+  /* the tabs are cut on the slant, so their edge is drawn round the cut shape */
+  filter: drop-shadow(0 -0.5px 0 var(--edge)) drop-shadow(0.5px 0 0 var(--edge)) drop-shadow(-0.5px 0 0 var(--edge));
 }
-.trail-tab .name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-a.trail-tab:hover { color: var(--accent); text-decoration: none; background: var(--paper); }
-.trail-tab.current { position: relative; z-index: 2; flex: 0 0 auto; color: var(--fg); background: var(--paper); padding-bottom: 0.6rem; margin-bottom: -2px; max-width: 55%; } /* the card's own tab keeps its whole name when it can */
-.trail-more { align-self: center; font-size: 0.78rem; color: var(--muted); padding: 0 0.3rem; white-space: nowrap; }
+.trail-tab {
+  --top: var(--seed);
+  position: relative; display: flex; align-items: baseline; gap: 0.4rem;
+  flex: 0 1 auto; min-width: 4.2rem; max-width: 11rem;
+  padding: 0.42rem 1.05rem 0.5rem; margin: 0 -0.3rem -1px 0;
+  font-size: 0.84rem; line-height: 1.2; color: var(--muted);
+  background: linear-gradient(var(--top), var(--top)) top / 100% 2px no-repeat, var(--paper-2);
+  clip-path: polygon(0.5rem 0, calc(100% - 0.5rem) 0, 100% 100%, 0 100%);
+}
+.trail-tab.g-seed { --top: color-mix(in srgb, var(--seed) 55%, transparent); }
+.trail-tab.g-sprout { --top: var(--sprout); }
+.trail-tab.g-tree { --top: var(--tree); }
+.trail-tab.g-room { --top: var(--card-red); }
+.trail-tab.g-undug { --top: transparent; font-style: italic; }
+.trail-tab.g-source { --top: #c9a24a; background: linear-gradient(var(--top), var(--top)) top / 100% 2px no-repeat, color-mix(in srgb, var(--slip) 80%, var(--paper-3)); }
+.trail-tab .n { font: normal 0.66rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); opacity: 0.75; }
+.trail-tab .name { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.trail-tab:hover { color: var(--fg); text-decoration: none; background-color: var(--paper); }
+a.trail-tab.g-source:hover { background: linear-gradient(var(--top), var(--top)) top / 100% 2px no-repeat, var(--slip); }
+.trail-tab.current {
+  z-index: 2; flex: 0 0 auto; max-width: 50%; color: var(--fg);
+  background: linear-gradient(var(--top), var(--top)) top / 100% 3px no-repeat, var(--paper);
+  padding-top: 0.5rem; padding-bottom: 0.62rem; margin-bottom: -2px;
+}
+.trail-tab.current.g-source { background: linear-gradient(var(--top), var(--top)) top / 100% 3px no-repeat, var(--slip); }
+.trail-tab.current .n { color: var(--card-red); opacity: 1; }
+/* notes beyond the window: a thin stack of tab edges with how many */
+.trail-more {
+  align-self: flex-end; position: relative; margin: 0 0.5rem -1px 0.35rem; padding: 0.3rem 0.45rem 0.35rem;
+  font: 0.7rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: nowrap;
+  background: var(--paper-3); border-radius: 3px 3px 0 0;
+  box-shadow: -3px 2px 0 -1px var(--paper-2), -6px 4px 0 -2px var(--paper-3);
+}
+.trail-more:last-of-type:not(:first-child) { margin: 0 0.35rem -1px 0.6rem; box-shadow: 3px 2px 0 -1px var(--paper-2), 6px 4px 0 -2px var(--paper-3); }
 .trail-more:hover { color: var(--accent); text-decoration: none; }
-.trail-clear { position: absolute; right: 0.4rem; bottom: 0.3rem; font: inherit; font-size: 1rem; line-height: 1; color: var(--muted); background: none; border: 0; padding: 0.1rem 0.3rem; cursor: pointer; }
+.trail-clear { z-index: 3; position: absolute; right: 0.4rem; bottom: 0.3rem; font: inherit; font-size: 1rem; line-height: 1; color: var(--muted); background: none; border: 0; padding: 0.1rem 0.3rem; cursor: pointer; }
 .trail-clear:hover { color: var(--accent); }
-@media (max-width: 40rem) { .trail-tab { flex: 1 1 0; max-width: none; } .trail-tab.current { flex: 0 0 auto; max-width: 55%; } }
+@media (max-width: 40rem) { .trail-tab { flex: 1 1 0; max-width: none; padding-inline: 0.8rem; } .trail-tab.current { flex: 0 0 auto; max-width: 55%; } }
+
+/* elsewhere (the entrance, rooms lists, the Library): the same tabs, standing on a rule */
+nav.trail { margin: -1rem 0 1.75rem; }
+nav.trail .trail-label { display: block; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.35rem 0.2rem; }
+.trail-tabs.loose { margin: 0; padding-left: 0.2rem; border-bottom: 1px solid var(--edge); filter: none; }
+.trail-tabs.loose .trail-tab { box-shadow: inset 0 0 0 1px var(--edge); margin-bottom: 0; }
 .card-stack article.note { margin-top: 0; position: relative; z-index: 1; }
 article.note.has-tabs::before, article.note.has-tabs::after { display: none; } /* the tabs replace the drawer */
 
 
+
+/* ---------------------------------------------------------------------------
+   Rooms. A room is a note that gathers others: the notes that link to it. On a
+   note, its rooms sit above the title; on a room, its notes are a drawer of cards. */
+.rooms { font-size: 0.82rem; color: var(--muted); margin: 0 6.5rem 0.35rem 0; }
+.rooms a { color: var(--muted); }
+.rooms a:hover { color: var(--accent); }
+.rooms .sep { color: var(--muted); opacity: 0.6; margin: 0 0.15rem; }
+@media (max-width: 40rem) { .rooms { margin-right: 0; } }
+.room-contents { margin-top: var(--line-h); }
+.room-doors { list-style: none; padding: 0; margin: 0 0 1.25rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.room-doors li { background: var(--paper-2); border: 1px solid var(--edge); border-top: 3px solid var(--card-red); border-radius: 3px; padding: 0.35rem 0.8rem; }
+.room-notes .gist { display: block; color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin-top: 0.1rem; }
+.room-notes li > span:first-child { min-width: 0; }
+.room-notes .stage { flex: none; }
+
+/* the entrance: the rooms are the main doors */
+.rooms-in { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin: 2rem 0 0; }
+.rooms-in a { display: inline-flex; align-items: baseline; gap: 0.5rem; padding: 0.5rem 1rem 0.55rem; color: var(--fg); background: var(--paper); border: 1px solid var(--edge); border-top: 3px solid var(--card-red); border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+.rooms-in a:hover { color: var(--accent); text-decoration: none; border-color: var(--accent); border-top-color: var(--card-red); }
+.rooms-in span { color: var(--muted); font-size: 0.8rem; }
+.rooms-in + .doors { font-size: 0.88rem; margin-top: 1.4rem; }
+
+/* on the corkboard: a room is a stack of cards, its notes gathered round it */
+.cork .card-room .tab { fill: var(--card-red); opacity: 1; }
+.cork .card-room text { font-size: 15px; font-weight: 600; }
+.cork .card .under { filter: none; }
+.cork .card .under:first-child { fill: var(--paper-3); }
+.cork .card .under + .under { fill: var(--paper-2); }
+.cork .thread-room { stroke: var(--cork-ink); stroke-width: 1; opacity: 0.7; }
+.graph .gn-room circle { fill: var(--card-red); }
+.legend .l-room { background: var(--card-red); border-radius: 1px; }
+article.note .prose h1 { font-size: 1.35rem; line-height: var(--line-h); margin: var(--line-h) 0 0; }
+article.note .prose > h1:first-child { margin-top: 0; }
+mark { background: color-mix(in srgb, #f3d54e 45%, transparent); color: inherit; padding: 0 0.1em; }
+a.source { font-size: 0.9em; color: var(--muted); border-bottom: 1px solid var(--line); }
+a.source:hover { color: var(--accent); text-decoration: none; }
+
+/* ---------------------------------------------------------------------------
+   The Library: the second box, for sources. A card-catalogue drawer: oak front,
+   brass label plate and pull, and the open tray of buff slips with a punched
+   hole for the rod, filed behind alphabet dividers. */
+:root { --slip: #f6eed8; --slip-edge: #e2d4b0; --oak: #9a6a3c; --oak-dark: #6e4825; --brass: #c9a24a; --pressboard: #9fb2a6; }
+@media (prefers-color-scheme: dark) { :root { --slip: #2a261c; --slip-edge: #3d3626; --oak: #5e4026; --oak-dark: #3e2a17; --brass: #a8873e; --pressboard: #4f5f56; } }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.catalog { max-width: 40rem; margin: 1rem auto 0; }
+.drawer-front {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.7rem;
+  padding: 1.1rem 1rem 1rem; border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--oak) 92%, #fff), var(--oak) 40%, var(--oak-dark));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -3px 0 rgba(0, 0, 0, 0.18), 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+.label-plate {
+  display: flex; flex-direction: column; align-items: center; min-width: 9rem; padding: 0.35rem 1.2rem 0.4rem;
+  background: var(--slip); color: #3a3024; border: 3px solid var(--brass); border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.3);
+  font-family: var(--serif);
+}
+@media (prefers-color-scheme: dark) { .label-plate { color: #e6dcc6; } }
+.label-plate b { font-weight: 400; font-size: 1.15rem; letter-spacing: 0.04em; }
+.label-plate small { font: 0.72rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); letter-spacing: 0.08em; }
+.pull { width: 4.2rem; height: 0.9rem; border-radius: 0 0 2rem 2rem; border: 3px solid var(--brass); border-top: 0; box-shadow: 0 2px 2px rgba(0, 0, 0, 0.3); }
+.tray {
+  padding: 1rem 1.1rem 1.4rem; margin: 0 0.6rem; border: 1px solid var(--oak-dark); border-top: 0; border-radius: 0 0 4px 4px;
+  background: color-mix(in srgb, var(--oak-dark) 22%, var(--bg));
+  box-shadow: inset 0 6px 10px -6px rgba(0, 0, 0, 0.45);
+}
+.slips { list-style: none; margin: 0; padding: 0; }
+.slip {
+  position: relative; background: var(--slip); border: 1px solid var(--slip-edge); border-radius: 2px;
+  padding: 0.55rem 0.95rem 1.25rem; margin: 0 0 0.35rem;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+}
+.slip a { display: block; color: var(--fg); font-weight: 500; padding-bottom: 0.3rem; border-bottom: 1px solid color-mix(in srgb, var(--card-red) 55%, transparent); }
+.slip a:hover { color: var(--accent); text-decoration: none; }
+.slip .gist { display: block; margin-top: 0.4rem; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+.punch { position: absolute; left: 50%; bottom: 0.4rem; width: 0.55rem; height: 0.55rem; margin-left: -0.275rem; border-radius: 50%; background: var(--bg); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35); }
+.tray .punch { background: color-mix(in srgb, var(--oak-dark) 22%, var(--bg)); }
+.divider { margin: 0.9rem 0 0.35rem; height: 0; border-top: 2px solid var(--pressboard); position: relative; }
+.divider:first-child { margin-top: 1.2rem; }
+.divider span {
+  position: absolute; left: 0.8rem; bottom: 0; padding: 0.1rem 0.7rem 0.05rem; font: 600 0.8rem/1.3 var(--sans); color: #1f2a24;
+  background: var(--pressboard); border-radius: 4px 4px 0 0;
+}
+@media (prefers-color-scheme: dark) { .divider span { color: #e4ece6; } }
+.tray .empty { color: var(--muted); text-align: center; margin: 1rem 0; }
+.library-note { text-align: center; margin-top: 1.2rem; }
+
+/* a source's own page is a slip too */
+article.note.source { background: var(--slip); border-color: var(--slip-edge); padding-bottom: 2.4rem; }
+article.note.source::before, article.note.source::after { background: color-mix(in srgb, var(--slip) 85%, var(--oak-dark)); border-color: var(--slip-edge); }
+article.note.source .punch { bottom: 0.9rem; width: 0.8rem; height: 0.8rem; margin-left: -0.4rem; }
+.stage-source { color: #8a6a2a; }
+@media (prefers-color-scheme: dark) { .stage-source { color: #d2b06a; } }
+
+/* on the corkboard: buff slips with a hole */
+.cork .card-source .paper { fill: var(--slip); stroke: var(--slip-edge); }
+.cork .card-source text { font-size: 11px; }
+.cork .hole { fill: var(--cork); stroke: rgba(0, 0, 0, 0.25); stroke-width: 0.6; }
+.graph .gn-source circle { fill: #b8913f; }
+.legend .l-source { background: #d9c48e; border-radius: 1px; }
+.cork .tucked { fill: var(--slip); stroke: var(--slip-edge); stroke-width: 0.8; }
+.around .cites a { border-bottom: 1px solid color-mix(in srgb, #b8913f 60%, transparent); }
+
+/* a source tied to Zotero: its reference, set like a catalogue card's typed line, and the way to the material */
+article.note.source .reference { font-size: 0.9rem; line-height: 1.5; margin: 0.6rem 0 0.2rem; padding-left: 1.4rem; text-indent: -1.4rem; color: var(--fg); }
+article.note.source .material { font-size: 0.82rem; margin: 0 0 0.3rem; }
+article.note.source .material a { color: var(--muted); border-bottom: 1px solid var(--line); }
+article.note.source .material a:hover { color: var(--accent); text-decoration: none; }
+
+/* what kind of source: one emoji, set a little apart, never coloured by links */
+.kind { display: inline-block; margin-right: 0.4em; font-style: normal; text-decoration: none; filter: saturate(0.85); }
+.meta .kind { font-size: 1.05rem; vertical-align: -0.08em; margin-right: 0.45em; }
+.slip a .kind { margin-right: 0.5em; }
+.trail-tab .kind { margin-right: 0.3em; font-size: 0.9em; }
+.around .cites .kind { margin-right: 0.35em; font-size: 0.9em; }
+
+/* the Library's guide cards: the alphabet standing along the back of the tray, one letter
+   pulled up at a time (without JavaScript every letter shows, and the tabs jump to it) */
+.guides { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin: 0.1rem 0 0.9rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--pressboard); }
+.guides a, .guides span {
+  text-align: center; padding: 0.22rem 0 0.18rem;
+  font: 600 0.74rem/1.2 var(--sans); border-radius: 4px 4px 0 0;
+}
+.guides a { color: #1f2a24; background: var(--pressboard); }
+.guides a:hover { text-decoration: none; filter: brightness(1.08); }
+.guides a[aria-current] { background: var(--slip); color: var(--fg); box-shadow: inset 0 2px 0 var(--card-red); }
+.guides span { color: color-mix(in srgb, var(--muted) 55%, transparent); background: color-mix(in srgb, var(--pressboard) 25%, transparent); }
+@media (prefers-color-scheme: dark) { .guides a { color: #e4ece6; } }
+.tray.one-letter section.letter .divider { display: none; }
+.tray.one-letter .slips { margin-top: 0; }
+
+/* quotes on a card: kept on the ruled lines (no margins off the rhythm), no grey bar across the
+   rules, just indented with a quotation mark hung in the margin, as you'd mark one by hand */
+article.note .prose blockquote { position: relative; margin-left: 0; padding-left: 1.5rem; border-left: 0; color: var(--fg); font-style: italic; }
+article.note .prose blockquote::before { content: "“"; position: absolute; left: 0.1rem; top: 0; font: 400 1.9rem/var(--line-h) Georgia, "Times New Roman", serif; color: color-mix(in srgb, var(--card-red) 70%, transparent); font-style: normal; }
+article.note .prose blockquote > * { margin: 0 0 var(--line-h); }
+article.note .prose blockquote > :last-child { margin-bottom: 0; }
+article.note .prose blockquote em, article.note .prose blockquote i { font-style: normal; }

@@ -46,7 +46,7 @@ ${c.indexable ? "" : '<meta name="robots" content="noindex, nofollow">'}
 ${body}
 </main>
 <footer class="site-footer">
-  <p><a href="${site.url("")}">Burrow</a> · <a href="${site.url("planted/")}">Recently planted</a> · <a href="${site.url("questions/")}">Open questions</a> · <a href="${site.url("tunnels/")}">Tunnels</a> · <a href="${site.url("graph/")}">Graph</a></p>
+  <p><a href="${site.url("")}">Burrow</a> · <a href="${site.url("library/")}">Library</a> · <a href="${site.url("planted/")}">Recently planted</a> · <a href="${site.url("questions/")}">Open questions</a> · <a href="${site.url("tunnels/")}">Tunnels</a> · <a href="${site.url("graph/")}">Graph</a></p>
   <p>© ${new Date().getFullYear()} ${esc(c.author)}</p>
 </footer>
 ${site.dev ? '<script src="/__reload.js"></script>' : ""}
@@ -69,6 +69,16 @@ function vaultAttrs(e) {
 }
 
 function meta(e, site) {
+  if (e.room) {
+    const n = e.members.filter((m) => !m.sealed).length;
+    return html`<p class="meta">${stageBadge("room")} ${n} ${n === 1 ? "card" : "cards"}</p>`;
+  }
+  if (e.source) {
+    const z = e.zotero;
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+    return html`<p class="meta"><span class="kind" aria-hidden="true">${e.icon ?? ""}</span>${stageBadge("source")} filed ${day(e.planted)}</p>${z ? html`
+<p class="reference">${z.reference}</p>${z.material ? html`<p class="material"><a href="${esc(z.material)}">${z.material.includes("doi.org/") ? "doi:" + esc(z.material.split("doi.org/")[1]) : esc(host(z.material))}</a></p>` : ""}` : ""}`;
+  }
   if (e.stage === "undug") return html`<p class="meta">${stageBadge("undug")} Not written yet. It exists because other notes point here.</p>`;
   const parts = [stageBadge(e.stage), html`planted ${day(e.planted)}`];
   if (e.tended && e.tended - e.planted > 36e5 * 24) parts.push(html`tended ${day(e.tended)}`);
@@ -99,6 +109,9 @@ function around(site, e, linkTo, localMap) {
   const groups = new Map();
   for (const l of e.links) {
     if (l.kind === "tunnel step") continue; // already the body of a tunnel note
+    if (l.room) continue; // shown above the title
+    if (l.to.source && !l.to.sealed && !e.source) continue; // listed under Sources
+    if (e.source && e.citedBy.includes(l.to)) continue; // listed under Ideas from this source
     const k = humanKind(l.kind);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(l.to);
@@ -106,15 +119,49 @@ function around(site, e, linkTo, localMap) {
   const out = [...groups].map(
     ([k, targets]) => html`<h2>${esc(k)}</h2><ul class="links">${targets.map((t) => html`<li>${linkTo(site, t)}${t.stage === "undug" ? ' <span class="hint">undug</span>' : ""}</li>`)}</ul>`,
   );
-  const inc = e.incoming.filter((l) => l.from.kind !== "index");
+  // a note's little bibliography
+  const cites = e.cites?.length
+    ? html`<h2>Sources</h2><ul class="links cites">${e.cites.map((c) => html`<li><span class="kind" aria-hidden="true">${c.to.icon ?? ""}</span>${linkTo(site, c.to)}${c.page ? html` <span class="hint">${esc(c.page)}</span>` : ""}</li>`)}</ul>`
+    : "";
+  // a room lists its notes itself; a note lists its sources under Sources
+  const inc = e.incoming.filter((l) => l.from.kind !== "index" && !l.room && !(l.from.source && !l.from.sealed && !e.source) && !(e.source && e.citedBy.includes(l.from)));
+  // the back of a source's slip: what grew from it, with the sentence that cites it
+  const ideas = e.source && e.citedBy.length
+    ? html`<h2>Ideas from this source</h2><ul class="backlinks">${e.citedBy.map((x) => {
+        const ctx = x.cites.find((c) => c.to === e)?.context || e.incoming.find((l) => l.from === x)?.context;
+        return html`<li>${linkTo(site, x)}${ctx ? html`<p>${esc(ctx)}</p>` : ""}</li>`;
+      })}</ul>`
+    : "";
   const incoming = inc.length
     ? html`<h2>Linked from</h2><ul class="backlinks">${inc.map(
         (l) => html`<li>${linkTo(site, l.from)}${l.kind !== "mentions" && l.kind !== "tagged" && !l.from.sealed ? html` <span class="hint">${esc(humanKind(l.kind).toLowerCase())}</span>` : ""}${l.context ? html`<p>${esc(l.context)}</p>` : ""}</li>`,
       )}</ul>`
     : "";
   const map = localMap(site, e);
-  if (!out.length && !incoming && !map) return "";
-  return html`<aside class="around">${out}${incoming}${map ? html`<h2>Nearby</h2>${map}` : ""}</aside>`;
+  if (!out.length && !cites && !ideas && !incoming && !map) return "";
+  return html`<aside class="around">${ideas}${out}${cites}${incoming}${map ? html`<h2>Nearby</h2>${map}` : ""}</aside>`;
+}
+
+/** Where a note sits: "↑ Physics › Geophysics · History". Nothing for a note in no room. */
+function roomsLine(site, e, linkTo) {
+  const ways = e.roomPaths.map((p) => p.map((r) => linkTo(site, r)).join(' <span class="sep">›</span> '));
+  if (e.source) ways.unshift(html`<a href="${site.url("library/")}">Library</a>`);
+  if (!ways.length) return "";
+  return html`<p class="rooms"><span aria-hidden="true">↑</span> ${ways.join(' <span class="sep">·</span> ')}</p>`;
+}
+
+/** What's in a room: the rooms inside it, then its notes, each with its first line. */
+function roomContents(site, e, linkTo) {
+  const subs = e.members.filter((m) => m.room && !m.sealed).sort((a, b) => a.title.localeCompare(b.title));
+  const notes = e.members.filter((m) => !m.room && !m.sealed).sort((a, b) => a.title.localeCompare(b.title));
+  const sealed = e.members.filter((m) => m.sealed).length;
+  const count = (r) => r.members.filter((m) => !m.sealed).length;
+  return html`<section class="room-contents">
+${subs.length ? html`<ul class="room-doors">${subs.map((r) => html`<li>${linkTo(site, r)} <span class="hint">${count(r)}</span></li>`)}</ul>` : ""}
+${notes.length ? html`<ul class="drawer room-notes">${notes.map((m) => html`<li><span>${linkTo(site, m)}${m.gist ? html`<span class="gist">${esc(m.gist)}</span>` : ""}</span> ${stageBadge(m.stage)}</li>`)}</ul>` : ""}
+${sealed ? html`<p class="hint">and ${sealed === 1 ? "a sealed chamber" : `${sealed} sealed chambers`}</p>` : ""}
+${!subs.length && !notes.length && !sealed ? html`<p class="hint">Nothing in here yet. A note joins this room by linking to it.</p>` : ""}
+</section>`;
 }
 
 // --- pages ---------------------------------------------------------------------
@@ -133,9 +180,11 @@ export function notePage(site, e, { body, linkTo, localMap }) {
     slug: e.slug,
     body: html`${tunnelBars(site, e, linkTo)}
 <div class="note-layout">
-<article class="note" data-slug="${e.slug}" data-title="${esc(e.title)}"${vaultAttrs(e)}>
-  <header>${e.planted && e.stage !== "undug" ? html`<span class="card-id" aria-hidden="true">${e.planted.toISOString().slice(0, 10).replace(/-/g, "·")}</span>` : ""}<h1>${esc(e.title)}</h1>${meta(e, site)}</header>
+<article class="note${e.room ? " room" : ""}${e.source ? " source" : ""}" data-slug="${e.slug}" data-title="${esc(e.title)}" data-stage="${e.stage}"${e.icon ? html` data-icon="${e.icon}"` : ""}${e.zotero?.key ? html` data-zotero="${esc(e.zotero.key)}"` : ""}${vaultAttrs(e)}>
+  <header>${roomsLine(site, e, linkTo)}${e.planted && e.stage !== "undug" && !e.room ? html`<span class="card-id" aria-hidden="true">${e.planted.toISOString().slice(0, 10).replace(/-/g, "·")}</span>` : ""}<h1>${esc(e.title)}</h1>${meta(e, site)}</header>
   <div class="prose">${body}${tunnel}</div>
+  ${e.room ? roomContents(site, e, linkTo) : ""}
+  ${e.source ? '<span class="punch" aria-hidden="true"></span>' : ""}
 </article>
 ${around(site, e, linkTo, localMap)}
 </div>`,
@@ -146,7 +195,7 @@ ${around(site, e, linkTo, localMap)}
  * The entrance, after wikipedia.org's front door: a mark, a name, one search box,
  * a quiet row of doors. Everything else is one step in.
  */
-export function indexPage(site, { tagline, counts, index }) {
+export function indexPage(site, { tagline, counts, index, rooms = [], linkTo }) {
   const door = (href, label) => html`<a href="${site.url(href)}">${label}</a>`;
   return layout(site, {
     path: "",
@@ -158,8 +207,10 @@ export function indexPage(site, { tagline, counts, index }) {
     <input type="search" id="dig" name="q" placeholder="Dig for…" autocomplete="off" spellcheck="false" aria-label="Search the burrow" aria-controls="dig-results">
     <ol id="dig-results" class="dig-results" hidden></ol>
   </form>
+  ${rooms.length ? html`<nav class="rooms-in" aria-label="Rooms">${rooms.map((r) => html`<a href="${site.url(r.slug + "/")}">${esc(r.title)}<span>${r.members.filter((m) => !m.sealed).length}</span></a>`)}</nav>` : ""}
   <nav class="doors" aria-label="Ways in">
     <a href="${site.url("")}" data-random>Somewhere random</a>
+    ${door("library/", "Library")}
     ${door("planted/", "Recently planted")}
     ${door("tunnels/", "Tunnels")}
     ${door("questions/", "Open questions")}
@@ -237,7 +288,71 @@ export function graphPage(site, svg) {
   <div class="graph-controls"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="fit">Fit</button><button type="button" data-graph="reset">Reset</button></div>
   ${svg || "<p>Nothing dug yet.</p>"}
 </div>
-<p class="legend">Each card is a note, pinned to the board; red thread is a link. The strip on top of a card is its stage: <i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree. Blank, dashed cards are undug; cards face down are sealed. Drag the board to look around, drag a card to pull on its threads, pinch or + − to zoom.</p>
+<p class="legend"><i class="l-room"></i>room <i class="l-source"></i>source <i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree <i class="l-undug"></i>undug <i class="l-sealed"></i>sealed</p>
 <script src="${site.url(`graph.js?v=${site.version}`)}" defer></script>`,
+  });
+}
+
+/**
+ * The Library: the box of source cards, as a card-catalogue drawer. A drawer front with its
+ * brass label, then the open tray: cards standing in alphabetical order behind letter dividers.
+ */
+export function libraryPage(site, sources, linkTo) {
+  const letter = (t) => {
+    const c = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]/)?.[0]?.toUpperCase() ?? "#";
+    return /\d/.test(c) ? "#" : c;
+  };
+  const groups = new Map();
+  for (const e of sources) {
+    const k = letter(e.title);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  // the whole alphabet stands in the tray, as guide cards do; letters with nothing filed are blank
+  const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", ...(groups.has("#") ? ["#"] : [])];
+  const span = groups.size ? `${[...groups.keys()].sort()[0]}–${[...groups.keys()].sort().at(-1)}` : "";
+  const id = (k) => (k === "#" ? "l-0" : `l-${k}`);
+  const slip = (e) =>
+    html`<li class="slip"><a href="${site.url(e.slug + "/")}"><span class="kind" aria-hidden="true">${e.icon ?? ""}</span>${esc(e.title)}</a>${e.gist ? html`<span class="gist">${esc(e.gist)}</span>` : ""}<i class="punch" aria-hidden="true"></i></li>`;
+  return layout(site, {
+    title: "Library",
+    path: "library/",
+    body: html`<h1 class="visually-hidden">Library</h1>
+<div class="catalog">
+  <div class="drawer-front"><span class="label-plate"><b>Library</b>${span ? html`<small data-span="${span}">${span}</small>` : ""}</span><span class="pull" aria-hidden="true"></span></div>
+  <div class="tray">
+  ${sources.length
+    ? html`<nav class="guides" aria-label="By initial">${alphabet.map((k) =>
+        groups.has(k)
+          ? html`<a href="#${id(k)}" data-letter="${k}" title="${groups.get(k).length} card${groups.get(k).length === 1 ? "" : "s"}">${k}</a>`
+          : html`<span aria-hidden="true">${k}</span>`,
+      )}</nav>
+  ${[...groups].map(
+    ([k, list]) => html`<section class="letter" id="${id(k)}" data-letter="${k}"><div class="divider" aria-hidden="true"><span>${k}</span></div>
+  <ul class="slips">${list.map(slip)}</ul></section>`,
+  )}
+  <script>
+  // One letter at a time, like pulling up one guide card. The letter you were at is kept for the visit.
+  (() => {
+    const tray = document.currentScript.parentElement, plate = document.querySelector(".label-plate small");
+    const tabs = [...tray.querySelectorAll(".guides a")], parts = [...tray.querySelectorAll("section.letter")];
+    const show = (k) => {
+      if (!parts.some((p) => p.dataset.letter === k)) k = parts[0]?.dataset.letter;
+      for (const p of parts) p.hidden = p.dataset.letter !== k;
+      for (const t of tabs) t.toggleAttribute("aria-current", t.dataset.letter === k);
+      if (plate) plate.textContent = k;
+      try { sessionStorage.setItem("burrow-library-letter", k); } catch {}
+    };
+    tray.classList.add("one-letter");
+    for (const t of tabs) t.addEventListener("click", (ev) => { ev.preventDefault(); show(t.dataset.letter); history.replaceState(null, "", "#" + t.getAttribute("href").slice(1)); });
+    let start = decodeURIComponent(location.hash.slice(1)).replace(/^l-/, "").replace(/^0$/, "#");
+    if (!start) try { start = sessionStorage.getItem("burrow-library-letter"); } catch {}
+    show(start || parts[0]?.dataset.letter);
+  })();
+  </script>`
+    : html`<p class="empty">The box is empty. Notes in the vault's <code>sources/</code> folder are filed here.</p>`}
+  </div>
+</div>
+<p class="meta library-note">${sources.length} source card${sources.length === 1 ? "" : "s"}: books, videos, podcasts, articles. The ideas they gave rise to are in the rooms, and point back here.</p>`,
   });
 }

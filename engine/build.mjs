@@ -9,7 +9,9 @@ import { existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import config from "./config.mjs";
-import { readVault, plainLine } from "./vault.mjs";
+import { readVault, plainLine, UP_LINE, citekey } from "./vault.mjs";
+import { zoteroLibrary } from "./zotero.mjs";
+import { kindOf } from "./kinds.mjs";
 import { createRenderer, linkTo } from "./markdown.mjs";
 import { canvasSvg } from "./canvas.mjs";
 import { network, globalGraph, localGraph } from "./graph.mjs";
@@ -51,6 +53,46 @@ const pages = new Map(); // output path -> html
 const page = (path, htmlText) => pages.set(path, htmlText);
 
 for (const t of vault.tunnels) t.entity.tunnelData = t;
+
+// source cards that name their Zotero item get the reference, formatted, and the way to the material
+const zotero = await zoteroLibrary(root, config.citations?.files ?? []);
+// (Zotero is the authority; a reference written in the card, `> [!cite] …`, stands in when the item isn't in the export)
+const inline = (md) => T.esc(md).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(\*|_)(.+?)\1/g, "<i>$2</i>");
+const plainMd = (md) => md.replace(/\*\*(.+?)\*\*/g, "$1").replace(/(\*|_)(.+?)\1/g, "$2");
+for (const e of vault.sources) {
+  const k = citekey(e);
+  const item = k && zotero.get(k);
+  if (k && !item) console.warn(`  ${e.file}: citekey ${k} isn't in your Zotero export${e.citeText ? " (using the reference written in the card)" : ""}`);
+  if (item) e.zotero = { key: k, ...zotero.describe(item) };
+  else if (e.citeText) {
+    // the Zotero plugin writes the link at the end as [https://doi.org/…](https://doi.org/…)
+    let cite = e.citeText.replace(/\[([^\]]*)\]\((\S+?)\)/g, (m, text, href) => (/^https?:/.test(href) ? href : text));
+    const doi = cite.match(/(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)(10\.\S+?)[.,;]?$/i)?.[1];
+    const url = doi ? `https://doi.org/${doi}` : cite.match(/https?:\/\/\S+?(?=[.,;]?$)/)?.[0] ?? "";
+    const ref = cite.replace(/\s*(?:https?:\/\/\S+|doi:\s*\S+)\s*$/i, "");
+    e.zotero = { key: k || "", reference: inline(ref), text: plainMd(ref), material: url };
+  }
+  e.icon = kindOf(e, item); // 📄 📕 🎬 🎧 …
+}
+// [@Key] in citations leads to the source card when there is one
+site.sourceCards = new Map(vault.sources.filter((e) => e.zotero).map((e) => [e.zotero.key.toLowerCase(), site.url(e.slug + "/")]));
+// and reads as (Author, 2020) wherever a sentence is quoted out of its note
+for (const e of vault.all) {
+  for (const l of e.links ?? []) if (l.context?.includes("@")) l.context = zotero.plain(l.context);
+  for (const c of e.cites ?? []) if (c.context?.includes("@")) c.context = zotero.plain(c.context);
+}
+
+// each note's first line, for the lists inside rooms
+for (const e of vault.all) {
+  if (e.sealed || e.kind !== "note") continue;
+  const first = e.text.replace(UP_LINE, "").split("\n").filter((l) => !/^\s*#{1,6}\s/.test(l)).map((l) => l.replace(/^\s*>\s*/, "")).find((l) => l.trim() && !/^---/.test(l));
+  // a pasted address reads as its site: youtube.com/watch…
+  const short = (u) => { try { const x = new URL(u), p = x.pathname.split("/").filter(Boolean)[0]; return x.hostname.replace(/^www\.|^m\./, "") + (p ? `/${p.slice(0, 17)}…` : ""); } catch { return u; } };
+  e.gist = first ? plainLine(first.replace(/https?:\/\/\S+/g, short), 110, vault.resolve, e) : "";
+  if (e.gist.toLowerCase() === e.title.toLowerCase()) e.gist = "";
+  if (e.gist.includes("@")) e.gist = zotero.plain(e.gist);
+  if (e.zotero?.text) e.gist = e.zotero.text; // a source tied to Zotero: its reference, formatted
+}
 const net = network(vault);
 const localMap = (site, e) => localGraph(site, e, net);
 
@@ -87,14 +129,17 @@ const intro = index
 const firstPara = intro.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? T.esc(config.description);
 const dug = planted.length, undug = vault.stubs.length;
 const counts = `${dug} note${dug === 1 ? "" : "s"} dug${undug ? `, ${undug} still undug` : ""}`;
-page("index.html", T.indexPage(site, { tagline: firstPara, counts, index }));
+// the rooms at the top (in no other room) are the entrance's doors
+const topRooms = vault.rooms.filter((r) => !r.sealed && !r.roomPaths.length).sort((a, b) => a.title.localeCompare(b.title));
+page("index.html", T.indexPage(site, { tagline: firstPara, counts, index, rooms: topRooms, linkTo }));
 page("about/index.html", T.aboutPage(site, { body: intro, index }));
 
 // what the search box on the entrance looks through: public things only
 const searchable = vault.all
   .filter((e) => !e.sealed && e.kind !== "index")
-  .map((e) => ({ t: e.title, s: e.slug, g: e.stage, a: e.aliases ?? [], x: e.kind === "canvas" ? "" : plainLine(e.text, Infinity, vault.resolve, e).slice(0, 600) }));
+  .map((e) => ({ t: e.title, s: e.slug, g: e.stage, a: e.aliases ?? [], x: e.kind === "canvas" ? "" : plainLine(e.text.replace(UP_LINE, ""), Infinity, vault.resolve, e).slice(0, 600) }));
 page("search.json", JSON.stringify(searchable)); // goes through the privacy check like every page
+page("library/index.html", T.libraryPage(site, vault.sources, linkTo));
 page("planted/index.html", T.plantedPage(site, planted, linkTo));
 page("questions/index.html", T.questionsPage(site, questions, linkTo));
 page("tunnels/index.html", T.tunnelsPage(site, vault.tunnels, linkTo));
@@ -103,7 +148,7 @@ page("404.html", T.notFoundPage(site));
 
 // --- privacy check: nothing private may appear in what we're about to write --------
 // the site's own labels (page names, footer, header) aren't private, even if a sealed note shares one
-const ui = new Set(["burrow", "recently planted", "open questions", "tunnels", "graph", "the whole burrow", "blog", "about", "not here", config.title, config.author, config.home.label].map((s) => s.toLowerCase()));
+const ui = new Set(["burrow", "library", "recently planted", "open questions", "tunnels", "graph", "the whole burrow", "blog", "about", "not here", config.title, config.author, config.home.label].map((s) => s.toLowerCase()));
 const isUi = (s) => ui.has(s.toLowerCase().trim());
 const needles = [
   ...new Set(
@@ -142,9 +187,13 @@ for (const f of await readdir(assets)) if (f !== "burrow.css" && f !== "style.cs
 await writeFile(join(out, "style.css"), (await readFile(join(assets, "style.css"), "utf8")) + "\n" + (await readFile(join(assets, "burrow.css"), "utf8")));
 await writeFile(join(out, ".nojekyll"), "");
 
+// notes in no room yet, for the publish preview (written next to the engine, never published)
+await mkdir(join(root, ".cache"), { recursive: true });
+await writeFile(join(root, ".cache/unroomed.json"), JSON.stringify(vault.unroomed.map((e) => e.file)));
+
 const count = (k) => vault.all.filter((e) => e.kind === k && !e.sealed).length;
 console.log(
   `Burrow: ${count("note")} notes, ${count("canvas")} canvases, ${vault.stubs.length} undug, ` +
-    `${vault.entities.filter((e) => e.sealed).length} sealed, ${vault.tunnels.length} tunnels, ${questions.length} open questions ` +
+    `${vault.entities.filter((e) => e.sealed).length} sealed, ${vault.rooms.filter((r) => !r.sealed).length} rooms, ${vault.sources.length} sources, ${vault.tunnels.length} tunnels, ${questions.length} open questions ` +
     `-> ${config.out}/ in ${Date.now() - t0} ms`,
 );

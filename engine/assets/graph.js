@@ -31,14 +31,10 @@
   const middle = () => ({ x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 });
 
   // --- the network, read from the drawing -------------------------------------
+  // each card is drawn around its pin and placed with one transform: moving it is one attribute
   const nodes = [...svg.querySelectorAll("[data-n]")].map((g) => {
     const x = +g.dataset.x, y = +g.dataset.y;
-    // every part of a card (paper, tab, title, pin) keeps its offset from the pin
-    const parts = [...g.querySelectorAll("rect, text, circle")].map((el) => {
-      const [kx, ky] = el.tagName === "circle" ? ["cx", "cy"] : ["x", "y"];
-      return { el, kx, ky, dx: +el.getAttribute(kx) - x, dy: +el.getAttribute(ky) - y };
-    });
-    return { g, parts, x, y, x0: x, y0: y, vx: 0, vy: 0, edges: [] };
+    return { g, x, y, x0: x, y0: y, vx: 0, vy: 0, edges: [] };
   });
   const byIndex = new Map(nodes.map((n, i) => [String(i), n]));
   const edges = [...svg.querySelectorAll("[data-a]")].map((el) => {
@@ -54,7 +50,7 @@
     return `M${a.x} ${a.y} Q${mx} ${my + sag} ${b.x} ${b.y}`;
   };
   function paint(list) {
-    for (const n of list) for (const p of n.parts) { p.el.setAttribute(p.kx, n.x + p.dx); p.el.setAttribute(p.ky, n.y + p.dy); }
+    for (const n of list) n.g.setAttribute("transform", `translate(${n.x} ${n.y})`);
     for (const e of edges) e.el.setAttribute("d", thread(e.a, e.b));
   }
 
@@ -89,6 +85,7 @@
   let moved = 0, pinch = 0, grabbed = null;
 
   svg.addEventListener("pointerdown", (ev) => {
+    window.getSelection?.()?.removeAllRanges(); // and clear any selection left from before
     pointers.set(ev.pointerId, ev);
     moved = 0;
     const g = ev.target.closest?.("[data-n]");

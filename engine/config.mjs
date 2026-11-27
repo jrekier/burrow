@@ -37,7 +37,7 @@ export default {
   // inside the vault
   index: "Burrow.md", // becomes the front page
   attachments: "attachments",
-  ignore: [".obsidian", ".trash", ".git", "Publish.md"], // Publish.md: the preview written by npm run publish
+  ignore: [".obsidian", ".trash", ".git", "Publish.md", "templates"], // Publish.md: the preview written by npm run publish
 
   // a note with fewer words than this (after private passages are removed) is a seed,
   // unless it says `stage:` itself

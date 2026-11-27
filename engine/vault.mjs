@@ -7,6 +7,14 @@
 //                    so paths through it don't break. `door:` adds a public line.
 //   #private         a canvas card with exactly this text seals the whole canvas
 //
+// Rooms: a note with `room: true` is a room. A note is in every room it links to
+// (by convention with a line `↑ [[Room]]` at the bottom, but any link counts). A room
+// that links to another room is inside it. That's the burrow's only hierarchy.
+//
+// Sources: notes in the folder `sources/` (books, videos, podcasts...) are the second box,
+// as Luhmann kept one for his bibliography. They don't grow through stages and need no room:
+// ideas link to them. On the site they're the Library.
+//
 // Nothing private ever reaches the templates: they only see `text`, which is
 // already filtered. Sealed notes have no `text` at all.
 
@@ -19,6 +27,11 @@ const WIKILINK = /(!?)\[\[([^\]|#^]+)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;
 const LIST_ITEM = /^\s*(?:\d+[.)]|[-*+])\s+(.*)$/;
 const KIND = /^\s*(?:[-*+]\s+)?([A-Za-z][\w-]*)::\s*/;
 const STAGES = ["seed", "sprout", "tree"];
+/** `↑ [[Room]] · [[Other room]]` (or `^ [[Room]]`): the rooms a note is in. The site shows them above the title. */
+/** `> [!cite] Author (2020). Title…` as the first block of a note (continuation lines start with `>`). */
+const CITE_CALLOUT = /^\s*>\s*\[!cite\][+-]?[ \t]*(.*)\n?((?:[ \t]*>.*(?:\n|$))*)/i;
+import { leadingIcon } from "./kinds.mjs";
+export const UP_LINE = /^[ \t]*[↑^][ \t]*\[\[.*$\n?/gm;
 
 /** Remove %% ... %% passages. An unclosed %% hides everything after it (the safe side). */
 export function stripPrivate(text) {
@@ -31,6 +44,12 @@ export function stripPrivate(text) {
 }
 
 /** Blank out code (fenced and inline) so links and tags inside it are ignored. */
+/** A source card's Zotero item: `citekey: Key2020` (also accepts `@Key2020` or `[@Key2020]`). */
+export const citekey = (e) => {
+  const k = e.fm?.citekey ?? e.fm?.["citation-key"];
+  return typeof k === "string" ? k.replace(/^\[?@|\]$/g, "").trim() : "";
+};
+
 function maskCode(text) {
   return text
     .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, (m) => m.replace(/[^\n]/g, " "))
@@ -77,7 +96,7 @@ export function plainLine(s, max = 220, resolve = null, from = null) {
   return t.length > max ? t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : t;
 }
 
-const wordCount = (s) => plainLine(maskCode(s), Infinity).split(/\s+/).filter(Boolean).length;
+const wordCount = (s) => plainLine(maskCode(s).replace(UP_LINE, ""), Infinity).split(/\s+/).filter(Boolean).length;
 
 async function walk(dir, root, ignore, found = []) {
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -162,8 +181,19 @@ export async function readVault(config) {
       } else {
         const { text, passages } = stripPrivate(body);
         privateStrings.push(...passages);
-        e.text = text;
-        e.rawForLinks = text;
+        // an old-style `url:` property becomes the note's first line, so the source is never lost
+        const url = typeof fm.url === "string" && /^https?:\/\//.test(fm.url) ? fm.url.trim() : "";
+        let t = url && !text.includes(url) ? `${url}\n\n${text}` : text;
+        // a `> [!cite]` callout at the top of a card is its reference, as written into it (by the
+        // Zotero Integration template, or by hand): the site sets it in the card's header instead
+        const cite = t.match(CITE_CALLOUT);
+        if (cite) {
+          e.citeText = [cite[1], ...cite[2].split("\n").map((l) => l.replace(/^>\s?/, ""))].join(" ").replace(/\s+/g, " ").trim();
+          [e.citeIcon, e.citeText] = leadingIcon(e.citeText); // the template opens it with the kind's emoji
+          t = t.slice(cite[0].length);
+        }
+        e.text = t;
+        e.rawForLinks = t;
       }
     }
     entities.push(e);
@@ -231,17 +261,79 @@ export async function readVault(config) {
 
   const all = [...entities, ...stubs.values()];
 
+  // --- rooms -------------------------------------------------------------------
+  for (const e of all) {
+    e.room = e.kind === "note" && truthy(e.fm?.room);
+    e.source = e.kind === "note" && /^sources\//i.test(e.file ?? "");
+    e.rooms = [];
+    e.members = [];
+  }
+  for (const e of entities) {
+    if (e.kind === "index") continue;
+    for (const l of e.links) {
+      if (!l.to.room || e.rooms.includes(l.to)) continue;
+      l.room = true;
+      e.rooms.push(l.to);
+      l.to.members.push(e);
+    }
+  }
+  /** The way down to a room from the entrance: its first room's way, then itself. */
+  const pathTo = (r, seen = new Set()) => {
+    if (seen.has(r)) return [];
+    seen.add(r);
+    const up = r.rooms.find((p) => !p.sealed);
+    return [...(up ? pathTo(up, seen) : []), r];
+  };
+  for (const e of all) e.roomPaths = e.rooms.filter((r) => !r.sealed).map((r) => pathTo(r));
+  const rooms = entities.filter((e) => e.room);
+  // what each note cites: its links into the Library, with the page if the sentence gives one
+  for (const e of all) {
+    e.cites = [];
+    for (const l of e.links ?? []) {
+      if (!l.to.source || l.to.sealed || e.source || e.cites.some((c) => c.to === l.to)) continue;
+      const page = (l.context ?? "").match(/\bpp?\.\s*\d+(?:\s*[-–]\s*\d+)?/)?.[0] ?? "";
+      e.cites.push({ to: l.to, page, context: l.context });
+    }
+  }
+  // a Zotero citation [@key, p. 17] cites the source card that carries that `citekey:`
+  const byKey = new Map();
+  for (const e of entities) if (e.source && !e.sealed && citekey(e)) byKey.set(citekey(e).toLowerCase(), e);
+  if (byKey.size)
+    for (const e of entities) {
+      if (e.sealed || e.source || e.kind !== "note") continue;
+      const text = maskCode(e.text ?? "");
+      for (const para of text.split(/\n\s*\n/))
+        for (const m of para.matchAll(/\[([^\[\]]*-?@[^\[\]]+)\]/g))
+          for (const part of m[1].split(";")) {
+            const c = part.match(/-?@([\w:./-]+)\s*(?:,\s*(.+))?$/);
+            const to = c && byKey.get(c[1].toLowerCase());
+            if (!to || e.cites.some((x) => x.to === to)) continue;
+            e.cites.push({ to, page: (c[2] ?? "").trim(), context: plainLine(para, 220, resolve, e) });
+          }
+    }
+  // a source pointing at an idea (a margin note's → [[...]]) is a citation too, seen from the other side
+  for (const e of all) {
+    if (!e.source || e.sealed) continue;
+    for (const l of e.links ?? []) if (!l.to.source && l.to.kind === "note" && !l.to.room && !l.to.cites.some((c) => c.to === e)) l.to.cites.push({ to: e, page: "" });
+  }
+  for (const e of all) e.citedBy = [];
+  for (const e of all) for (const c of e.cites) if (!c.to.citedBy.includes(e)) c.to.citedBy.push(e);
+  const sources = entities.filter((e) => e.source && !e.sealed).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  const unroomed = entities.filter((e) => e.kind === "note" && !e.room && !e.source && !e.sealed && !e.rooms.length);
+
   // --- stages, words ---------------------------------------------------------
   for (const e of all) {
     if (e.kind === "stub") e.stage = "undug";
     else if (e.sealed) e.stage = "sealed";
+    else if (e.room) e.stage = "room";
+    else if (e.source) e.stage = "source";
     else if (STAGES.includes(String(e.fm?.stage).toLowerCase())) e.stage = String(e.fm.stage).toLowerCase();
     else e.stage = wordCount(e.text) >= config.sproutWords ? "sprout" : "seed";
   }
 
   // --- slugs (public things only; sealed notes get no address at all) -------
   const slugger = new GithubSlugger();
-  const reserved = ["planted", "questions", "tunnels", "graph", "about", "attachments", "trail.js", "graph.js", "search.js", "search.json", "style.css"];
+  const reserved = ["library", "planted", "questions", "tunnels", "graph", "about", "attachments", "trail.js", "graph.js", "search.js", "search.json", "style.css"];
   reserved.forEach((r) => slugger.slug(r));
   for (const e of [...all].sort((a, b) => a.title.localeCompare(b.title))) {
     if (e.sealed || e.kind === "index") continue;
@@ -283,5 +375,5 @@ export async function readVault(config) {
     }
   }
 
-  return { all, entities, stubs: [...stubs.values()], tunnels, questions, attachments, privateStrings, resolve };
+  return { all, entities, stubs: [...stubs.values()], rooms, unroomed, sources, tunnels, questions, attachments, privateStrings, resolve };
 }

@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import rehypeCitation from "rehype-citation";
 import { visit } from "unist-util-visit";
 
-export function rehypeCitations({ root, files, style, heading }) {
+export function rehypeCitations({ root, files, style, heading, cardFor = () => null }) {
   const bibliography = files.filter((f) => existsSync(`${root}/${f}`));
 
   return async function (tree, file) {
@@ -32,6 +32,14 @@ export function rehypeCitations({ root, files, style, heading }) {
       if (parent?.tagName === "code") return;
       const missing = node.value.match(/\[-?@[\w:./-]+[^\]]*\]/g);
       if (missing) file.message(`citation not in your Zotero export: ${missing.join(", ")}`);
+    });
+
+    // a citation whose work has a source card in the burrow leads to that card
+    visit(tree, "element", (node) => {
+      const href = node.tagName === "a" && String(node.properties?.href ?? "");
+      if (!href || !href.startsWith("#bib-")) return;
+      const url = cardFor(href.slice(5));
+      if (url) node.properties.href = url;
     });
 
     // rehype-citation double-escapes entities in tooltips

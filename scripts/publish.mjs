@@ -207,6 +207,9 @@ const publicChanges = ["new", "changed", "renamed", "removed"].flatMap((k) => gr
 const build = spawnSync(process.execPath, ["--no-deprecation", join(root, "engine/build.mjs")], { cwd: root, encoding: "utf8" });
 const passes = build.status === 0;
 const summary = (build.stdout.match(/^Burrow: (.*?) ->/m) ?? [])[1];
+// notes in no room yet (the build lists them): sorting happens here, at review time, never while writing
+let unroomed = [];
+try { unroomed = JSON.parse(readFileSync(join(root, ".cache/unroomed.json"), "utf8")); } catch {}
 
 const since = lastValid ? `the last publish (${when(new Date(git(["show", "-s", "--format=%cI", last])))})` : "the first publish";
 function writePreview(headline) {
@@ -229,6 +232,9 @@ function writePreview(headline) {
       ? `No notes changed since ${since}.`
       : [`Since ${since}:\n`, section("New", groups.new), section("Changed", groups.changed), section("Renamed", groups.renamed), section("Removed", groups.removed, " · their pages go offline"), section("Private", groups.sealed, " · not published")].filter(Boolean).join("\n"),
     "",
+    unroomed.length
+      ? `**Not in a room yet** · optional: add \`↑ [[Room]]\` to any of these, now or another time\n${unroomed.map((p) => `- ${link(p)}`).join("\n")}\n`
+      : "",
     passes
       ? `**Privacy check: passes.** The burrow would have ${summary ?? "the same notes"}.`
       : `**Privacy check: STOPS. Nothing can be published until this is fixed:**\n\n${(build.stderr || build.stdout).trim().split("\n").map((l) => "    " + l).join("\n")}`,
