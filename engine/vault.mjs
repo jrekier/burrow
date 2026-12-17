@@ -1,11 +1,12 @@
 // Reads the Obsidian vault and turns it into a network: notes, links, stages,
 // tunnels, open questions. Privacy is settled here, before anything is rendered:
 //
-//   %% ... %%        removed, text and links inside it included
-//   private: true    the note is sealed: no page, no title, no text. It still
-//                    shows as "a sealed chamber" where public notes touch it,
-//                    so paths through it don't break. `door:` adds a public line.
-//   #private         a canvas card with exactly this text seals the whole canvas
+//   The vault is private. The site is a subset of it: only notes with `public: true`
+//   (and the front page, Burrow.md) are read at all. Nothing else gets a page, a title or
+//   a mention: a link to a private note, or to a note that doesn't exist yet, is just its
+//   words, with nothing behind them.
+//   %% ... %%        removed from public notes, text and links inside it included
+//   #public          a canvas card with exactly this text makes the canvas public
 //
 // Rooms: a note with `room: true` is a room. A note is in every room it links to
 // (by convention with a line `↑ [[Room]]` at the bottom, but any link counts). A room
@@ -15,8 +16,9 @@
 // as Luhmann kept one for his bibliography. They don't grow through stages and need no room:
 // ideas link to them. On the site they're the Library.
 //
-// Nothing private ever reaches the templates: they only see `text`, which is
-// already filtered. Sealed notes have no `text` at all.
+// Nothing private ever reaches the templates: private notes are never loaded, and public
+// ones only show `text`, which is already filtered. (`sealed` is always false now; the
+// templates still check it, harmlessly.)
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, basename, extname } from "node:path";
@@ -118,6 +120,8 @@ export async function readVault(config) {
   const entities = [];
   const attachments = new Map(); // lowercased file name -> relative path
   const privateStrings = []; // checked against the output after the build
+  const privateLines = []; // the text of private notes, to make sure none of it shows up
+  const privateLinks = []; // names linked from private notes: only to know a public note touches an idea
 
   for (const rel of files) {
     const ext = extname(rel).toLowerCase();
@@ -153,7 +157,12 @@ export async function readVault(config) {
       }
       data.nodes ??= [];
       data.edges ??= [];
-      e.sealed = data.nodes.some((n) => n.type === "text" && n.text?.trim() === "#private");
+      // private unless a card says #public
+      if (!data.nodes.some((n) => n.type === "text" && n.text?.trim() === "#public")) {
+        for (const n of data.nodes) if (n.type === "text" && n.text) privateLines.push(...n.text.split("\n"));
+        continue;
+      }
+      data.nodes = data.nodes.filter((n) => !(n.type === "text" && n.text?.trim() === "#public"));
       for (const n of data.nodes) {
         if (n.type !== "text" || !n.text) continue;
         const { text, passages } = stripPrivate(n.text);
@@ -168,9 +177,15 @@ export async function readVault(config) {
       if (!e.sealed) e.text = e.rawForLinks;
     } else {
       const { fm, body } = parseFrontmatter(raw);
+      // private unless it says `public: true` (the front page is always public)
+      if (!(e.kind === "index" || truthy(fm.public)) || truthy(fm.private)) {
+        const own = stripPrivate(body).text;
+        privateLines.push(...own.split("\n"));
+        if (!/^logbook\//.test(rel)) for (const m of own.matchAll(WIKILINK)) privateLinks.push(m[2].trim().toLowerCase());
+        continue;
+      }
       e.fm = fm;
-      e.sealed = truthy(fm.private);
-      e.door = e.sealed && fm.door ? String(fm.door) : null;
+      e.door = null;
       e.aliases = e.sealed ? [] : list(fm.aliases);
       e.tunnel = !e.sealed && truthy(fm.tunnel);
       const d = toDate(fm.date);
@@ -199,6 +214,17 @@ export async function readVault(config) {
     entities.push(e);
   }
 
+  // --- what grew from the logbook ---------------------------------------------
+  // The logbook is never published, but a card dug from one of its lines ("→ [[Card]]") is a
+  // sprout from the start: the line was the seed. Only those names are read, nothing else
+  const sprouted = new Set();
+  const logdir = join(root, "logbook");
+  for (const f of await readdir(logdir).catch(() => [])) {
+    if (!f.endsWith(".md")) continue;
+    const t = await readFile(join(logdir, f), "utf8").catch(() => "");
+    for (const m of t.matchAll(/→ \[\[([^\]|#]+)/g)) sprouted.add(m[1].trim().toLowerCase());
+  }
+
   // --- names ---------------------------------------------------------------
   const byName = new Map();
   const register = (name, e) => {
@@ -212,16 +238,10 @@ export async function readVault(config) {
   }
 
   const stubs = new Map();
-  /** Find what a [[link]] points to. Sealed notes never create stubs (that would leak names). */
-  function resolve(name, { from }) {
+  /** Find what a [[link]] points to: a public note, or nothing (then the link is just its words). */
+  function resolve(name) {
     const n = name.trim().replace(/\.md$/i, "");
-    const hit = byName.get(n.toLowerCase()) ?? byName.get(name.trim().toLowerCase());
-    if (hit) return hit;
-    if (/\.(png|jpe?g|gif|webp|svg|pdf|mp4|mp3)$/i.test(n)) return null;
-    if (from.sealed) return null;
-    const k = n.toLowerCase();
-    if (!stubs.has(k)) stubs.set(k, { kind: "stub", title: n, text: "", links: [], incoming: [], tunnels: [], sealed: false });
-    return stubs.get(k);
+    return byName.get(n.toLowerCase()) ?? byName.get(name.trim().toLowerCase()) ?? null;
   }
 
   // --- links ---------------------------------------------------------------
@@ -236,6 +256,7 @@ export async function readVault(config) {
         for (const m of line.matchAll(WIKILINK)) {
           if (m[1] && /\.\w+$/.test(m[2]) && !/\.(md|canvas)$/i.test(m[2])) continue; // image embed
           const target = resolve(m[2], { from: e });
+          if (!target && !(m[1] && /\.\w+$/.test(m[2]))) e.darkLinks = (e.darkLinks ?? 0) + 1; // an idea readers can't see
           if (!target || target === e) continue;
           const key = target.title + "|" + kind;
           if (seen.has(key)) continue;
@@ -322,13 +343,22 @@ export async function readVault(config) {
   const unroomed = entities.filter((e) => e.kind === "note" && !e.room && !e.source && !e.sealed && !e.rooms.length);
 
   // --- stages, words ---------------------------------------------------------
+  // a seed sprouts when it has a sentence or two of its own AND touches another idea: a link to
+  // or from a note that isn't a room, a source or the front page (filing and provenance aren't
+  // thought). A link to an idea not written yet counts: that's a connection too
+  const isIdea = (x) => x && (x.kind === "note" || x.kind === "canvas" || x.kind === "stub") && !x.room && !x.source;
+  // links to private or unwritten notes count too: they're ideas, just not on the site
+  const touched = new Set(privateLinks);
+  const talksToAnIdea = (e) => (e.links ?? []).some((l) => isIdea(l.to)) || (e.incoming ?? []).some((l) => isIdea(l.from)) ||
+    e.darkLinks > 0 || touched.has(e.title.toLowerCase()) || (e.aliases ?? []).some((a) => touched.has(a.toLowerCase()));
   for (const e of all) {
     if (e.kind === "stub") e.stage = "undug";
     else if (e.sealed) e.stage = "sealed";
     else if (e.room) e.stage = "room";
     else if (e.source) e.stage = "source";
     else if (STAGES.includes(String(e.fm?.stage).toLowerCase())) e.stage = String(e.fm.stage).toLowerCase();
-    else e.stage = wordCount(e.text) >= config.sproutWords ? "sprout" : "seed";
+    else if (sprouted.has(e.title.toLowerCase()) || (e.aliases ?? []).some((a) => sprouted.has(a.toLowerCase()))) e.stage = "sprout";
+    else e.stage = wordCount(e.text) >= config.sproutWords && talksToAnIdea(e) ? "sprout" : "seed";
   }
 
   // --- slugs (public things only; sealed notes get no address at all) -------
@@ -374,6 +404,10 @@ export async function readVault(config) {
       if (/(^|\s)#open\b/.test(line)) questions.push({ entity: e, text: line.replace(/(^|\s)#open\b/g, "").trim() });
     }
   }
+
+  // the private notes' own lines, unless a public note says the same thing itself
+  const publicText = entities.map((e) => e.text ?? "").join("\n");
+  for (const l of privateLines) if (l.trim().length >= 40 && !publicText.includes(l.trim())) privateStrings.push(l);
 
   return { all, entities, stubs: [...stubs.values()], rooms, unroomed, sources, tunnels, questions, attachments, privateStrings, resolve };
 }

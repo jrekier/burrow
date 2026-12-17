@@ -1,7 +1,7 @@
 # Burrow
 
 The engine behind <https://jrekier.github.io/burrow/>: it reads the Obsidian vault
-and builds a network of notes, dug in public. Plain Node, no framework, same
+and builds a public subset of it: only the notes marked `public: true`. Plain Node, no framework, same
 style as the blog (`bit-blog`) and the personal site.
 
 The notes themselves live in the vault (iCloud), not here. This repository only
@@ -24,12 +24,13 @@ The vault is read from `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/
 
 | In the vault | On the site |
 |---|---|
-| every note, in `notes/` or anywhere | a page at `/burrow/<title>/` |
-| `[[a link]]` to a note that doesn't exist | an *undug* page listing what points there |
+| a note with `public: true` (anywhere), and `Burrow.md` | a page at `/burrow/<title>/` |
+| any other note | nothing at all: no page, no title, no mention. The vault is private; the site is the subset you chose |
+| `[[a link]]` to a private note, or to one that doesn't exist | its plain words, with no link |
 | `kind:: [[link]]`, `~ [[link]]` | connections grouped by kind |
 | `#open` at the end of a line | the line on *Open questions* |
 | an orange canvas card | the card on *Open questions* |
-| `stage: tree` (or `seed`, `sprout`) | that stage; otherwise seed under 40 words, sprout above |
+| `stage: tree` (or `seed`, `sprout`) | that stage; otherwise a card dug from the logbook (`→ [[Card]]` on a line there) is a sprout, and so is one with 15 words of its own and a link to or from another idea (not a room or a source). Only those `→` names are read from the logbook |
 | `date: 2026-11-24` | the planting date; otherwise when the file was created |
 | `aliases: [old title]` | the old address redirects to the note (use it when renaming) |
 | `room: true` | a room: a door on the entrance, a card stack on the graph, a page listing its notes |
@@ -75,13 +76,16 @@ when you want it to be found.
 
 ## Privacy
 
-- `%% … %%` passages are removed before anything is rendered, links inside them included.
-- `private: true` seals a note: no page, no title, no text. Where public notes touch it,
-  it shows as *a sealed chamber* (or its `door:` line), so paths through it don't break.
-  Links inside a sealed note never create pages.
-- A canvas card with exactly `#private` seals the whole canvas.
-- After rendering, the build checks every page for private text (passages, sealed titles
-  and lines) and **stops without writing anything** if it finds some.
+- **The vault is private.** Only notes with `public: true` (and `Burrow.md`) are read at all;
+  the rest never reach the build, so there is nothing of theirs to leak. A link to one of them,
+  or to a note that doesn't exist yet, is just its words. (`private: true` also keeps a note
+  off, even if it says `public: true`.)
+- `%% … %%` passages are removed from public notes before anything is rendered, links inside
+  them included.
+- A canvas is public only if one of its cards says exactly `#public`.
+- After rendering, the build checks every page for private text (`%%` passages, and the
+  lines of private notes unless a public note says the same) and **stops without writing
+  anything** if it finds some.
 - The vault is never pushed here; only `_site/` is published.
 
 ## The entrance
@@ -101,8 +105,7 @@ in Node), so the graphs never drift or rearrange themselves: the same burrow giv
 - **`/burrow/graph/`:** the whole burrow. Drag to move it; pinch, ⌘/ctrl + scroll or the
   buttons to zoom. Plain scrolling scrolls the page.
 
-Sealed chambers appear as small grey squares where they touch public notes, never with each
-other, and sealed notes that touch nothing public don't appear at all.
+Only public notes appear.
 
 ## Open in Obsidian, from the published site
 

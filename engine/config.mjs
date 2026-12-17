@@ -9,7 +9,7 @@ export default {
 
   title: "Burrow",
   mark: "🐰", // the entrance's logo
-  description: "A network of notes, dug in public. Most tunnels are half-dug.",
+  description: "A network of notes, some still seeds, some sprouting, a few grown into trees.",
 
   // false: every page asks search engines not to list it (a quiet launch, reachable only
   // by its address). Set to true when you want the burrow to be found.
@@ -37,11 +37,12 @@ export default {
   // inside the vault
   index: "Burrow.md", // becomes the front page
   attachments: "attachments",
-  ignore: [".obsidian", ".trash", ".git", "Publish.md", "templates"], // Publish.md: the preview written by npm run publish
+  ignore: [".obsidian", ".trash", ".git", "Publish.md", "templates", "Logbook.md", "logbook", "Library.md"], // Publish.md: the preview written by npm run publish
 
-  // a note with fewer words than this (after private passages are removed) is a seed,
-  // unless it says `stage:` itself
-  sproutWords: 40,
+  // a seed becomes a sprout with at least this many words of its own (private passages
+  // don't count) AND a link to or from another idea (not a room or a source); a note can
+  // also say `stage:` itself
+  sproutWords: 15,
 
   // [@key] citations, from the personal site's Zotero export (paths relative to this repo)
   citations: {

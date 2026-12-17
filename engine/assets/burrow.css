@@ -162,7 +162,7 @@ body:has(.entrance) .site-footer p:first-child { display: none; } /* the doors a
 
 /* ---------------------------------------------------------------------------
    Cards. A note is an index card pulled out of the drawer, in front of the ones
-   behind it: paper, a red rule under the title, faint ruled lines, and in the
+   behind it: paper, a red rule under the title, and in the
    corner the date it was planted, like the numbers on Luhmann's cards. */
 :root {
   --paper: #fffdf7; --paper-2: #f6f2e8; --paper-3: #eee8db; --edge: #e4dccb;
@@ -186,12 +186,8 @@ article.note::after { left: 1.4rem; right: 1.4rem; top: -13px; background: var(-
 article.note > header { border-bottom: 1.5px solid var(--card-red); padding-bottom: 0.55rem; margin-bottom: 1.2rem; position: relative; }
 .card-id { position: absolute; top: -0.35rem; right: 0; font: 0.72rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); letter-spacing: 0.04em; }
 article.note h1 { padding-right: 6.5rem; }
-/* ruled lines, kept in step with the text */
-article.note .prose {
-  line-height: var(--line-h);
-  background-image: linear-gradient(to bottom, transparent calc(var(--line-h) - 1px), var(--rule) calc(var(--line-h) - 1px));
-  background-size: 100% var(--line-h);
-}
+/* the text keeps the card's even rhythm (no ruled lines: they were noise) */
+article.note .prose { line-height: var(--line-h); }
 article.note .prose > p, article.note .prose > ul, article.note .prose > ol, article.note .prose > blockquote { margin: 0 0 var(--line-h); }
 article.note .prose > :last-child { margin-bottom: 0; }
 article.note .prose h2, article.note .prose h3 { line-height: var(--line-h); margin: var(--line-h) 0 0; }
@@ -425,8 +421,8 @@ article.note.source .material a:hover { color: var(--accent); text-decoration: n
 .tray.one-letter section.letter .divider { display: none; }
 .tray.one-letter .slips { margin-top: 0; }
 
-/* quotes on a card: kept on the ruled lines (no margins off the rhythm), no grey bar across the
-   rules, just indented with a quotation mark hung in the margin, as you'd mark one by hand */
+/* quotes on a card: kept on the text's rhythm (no margins off it), no grey bar beside the
+   text, just indented with a quotation mark hung in the margin, as you'd mark one by hand */
 article.note .prose blockquote { position: relative; margin-left: 0; padding-left: 1.5rem; border-left: 0; color: var(--fg); font-style: italic; }
 article.note .prose blockquote::before { content: "“"; position: absolute; left: 0.1rem; top: 0; font: 400 1.9rem/var(--line-h) Georgia, "Times New Roman", serif; color: color-mix(in srgb, var(--card-red) 70%, transparent); font-style: normal; }
 article.note .prose blockquote > * { margin: 0 0 var(--line-h); }

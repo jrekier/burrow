@@ -274,7 +274,7 @@ export function notFoundPage(site) {
   return layout(site, {
     title: "Not here",
     path: "404.html",
-    body: html`<h1 class="list-heading">Nothing dug here</h1><p>This tunnel doesn't exist, or it was renamed. <a href="${site.url("")}">Back to the burrow</a>.</p>`,
+    body: html`<h1 class="list-heading">Nothing dug here</h1><p>This card doesn't exist, or it was renamed. <a href="${site.url("")}">Back to the burrow</a>.</p>`,
   });
 }
 
@@ -288,7 +288,7 @@ export function graphPage(site, svg) {
   <div class="graph-controls"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="fit">Fit</button><button type="button" data-graph="reset">Reset</button></div>
   ${svg || "<p>Nothing dug yet.</p>"}
 </div>
-<p class="legend"><i class="l-room"></i>room <i class="l-source"></i>source <i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree <i class="l-undug"></i>undug <i class="l-sealed"></i>sealed</p>
+<p class="legend"><i class="l-room"></i>room <i class="l-source"></i>source <i class="l-seed"></i>seed <i class="l-sprout"></i>sprout <i class="l-tree"></i>tree</p>
 <script src="${site.url(`graph.js?v=${site.version}`)}" defer></script>`,
   });
 }
