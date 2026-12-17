@@ -16,6 +16,7 @@ import { createRenderer, linkTo } from "./markdown.mjs";
 import { canvasSvg } from "./canvas.mjs";
 import { network, globalGraph, localGraph } from "./graph.mjs";
 import * as T from "./templates.mjs";
+import { cleanUrls } from "./clean-url.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, config.out);
@@ -145,6 +146,9 @@ page("questions/index.html", T.questionsPage(site, questions, linkTo));
 page("tunnels/index.html", T.tunnelsPage(site, vault.tunnels, linkTo));
 page("graph/index.html", T.graphPage(site, globalGraph(site, vault, net)));
 page("404.html", T.notFoundPage(site));
+
+// --- outside links without their share tags (who shared them is nobody's business) ------
+for (const [path, h] of pages) pages.set(path, cleanUrls(h));
 
 // --- privacy check: nothing private may appear in what we're about to write --------
 // the site's own labels (page names, footer, header) aren't private, even if a sealed note shares one

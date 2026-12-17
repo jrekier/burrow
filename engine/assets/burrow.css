@@ -428,3 +428,9 @@ article.note .prose blockquote::before { content: "“"; position: absolute; lef
 article.note .prose blockquote > * { margin: 0 0 var(--line-h); }
 article.note .prose blockquote > :last-child { margin-bottom: 0; }
 article.note .prose blockquote em, article.note .prose blockquote i { font-style: normal; }
+
+/* where a card came from (`from:`): a footnote line at the foot of the card */
+article.note .from { margin: 1.4rem 0 0; padding-top: 0.5rem; border-top: 1px solid var(--edge); font-size: 0.8rem; color: var(--muted); }
+article.note .from a { color: var(--muted); border-bottom: 1px solid var(--line); }
+article.note .from a:hover { color: var(--accent); text-decoration: none; }
+article.note .from .kind { margin-right: 0.3em; }

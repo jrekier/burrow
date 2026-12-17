@@ -142,6 +142,18 @@ function around(site, e, linkTo, localMap) {
   return html`<aside class="around">${ideas}${out}${cites}${incoming}${map ? html`<h2>Nearby</h2>${map}` : ""}</aside>`;
 }
 
+/** Where a card came from (its `from:` property): "From 📸 Yvonne on Instagram", a footnote line. */
+function fromLine(e) {
+  const raw = Array.isArray(e.fm?.from) ? e.fm.from : e.fm?.from ? [e.fm.from] : [];
+  const items = raw.map(String).map((s) => {
+    const m = s.match(/^\s*(\P{L}{0,4}?)\s*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\s*$/u);
+    if (m) return html`${m[1].trim() ? html`<span class="kind" aria-hidden="true">${esc(m[1].trim())}</span>` : ""}<a href="${esc(m[3])}">${esc(m[2])}</a>`;
+    const u = s.match(/https?:\/\/\S+/)?.[0];
+    return u ? html`<a href="${esc(u)}">${esc(u.replace(/^https?:\/\/(www\.)?/, "").split(/[/?#]/)[0])}</a>` : esc(s.replace(/\[\[|\]\]/g, ""));
+  });
+  return items.length ? html`<p class="from">From ${items.join(" · ")}</p>` : "";
+}
+
 /** Where a note sits: "↑ Physics › Geophysics · History". Nothing for a note in no room. */
 function roomsLine(site, e, linkTo) {
   const ways = e.roomPaths.map((p) => p.map((r) => linkTo(site, r)).join(' <span class="sep">›</span> '));
@@ -183,6 +195,7 @@ export function notePage(site, e, { body, linkTo, localMap }) {
 <article class="note${e.room ? " room" : ""}${e.source ? " source" : ""}" data-slug="${e.slug}" data-title="${esc(e.title)}" data-stage="${e.stage}"${e.icon ? html` data-icon="${e.icon}"` : ""}${e.zotero?.key ? html` data-zotero="${esc(e.zotero.key)}"` : ""}${vaultAttrs(e)}>
   <header>${roomsLine(site, e, linkTo)}${e.planted && e.stage !== "undug" && !e.room ? html`<span class="card-id" aria-hidden="true">${e.planted.toISOString().slice(0, 10).replace(/-/g, "·")}</span>` : ""}<h1>${esc(e.title)}</h1>${meta(e, site)}</header>
   <div class="prose">${body}${tunnel}</div>
+  ${fromLine(e)}
   ${e.room ? roomContents(site, e, linkTo) : ""}
   ${e.source ? '<span class="punch" aria-hidden="true"></span>' : ""}
 </article>

@@ -86,6 +86,10 @@ when you want it to be found.
 - After rendering, the build checks every page for private text (`%%` passages, and the
   lines of private notes unless a public note says the same) and **stops without writing
   anything** if it finds some.
+- Outside links lose the tags apps add when you share them (`?si=`, `?igsh=`, Instagram's
+  `?gwpx=`, `utm_…`), anywhere on the site, so they can't say who shared them. What a link needs
+  stays: the video and time on YouTube, the episode on Apple Podcasts (`engine/clean-url.mjs`).
+  The vault keeps its links as they are.
 - The vault is never pushed here; only `_site/` is published.
 
 ## The entrance
